@@ -13,7 +13,7 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18 # same major version as Neon
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres # throwaway container, not a real secret
