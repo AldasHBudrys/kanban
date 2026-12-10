@@ -17,6 +17,6 @@ class Column extends Model
 
     public function cards(): HasMany
     {
-        return $this->hasMany(Card::class)->orderBy('position');
+        return $this->hasMany(Card::class)->orderBy('position')->orderBy('id'); // id breaks ties if two items ever share a position
     }
 }

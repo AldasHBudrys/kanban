@@ -2,11 +2,15 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BoardController;
+use App\Http\Controllers\CardController;
+use App\Http\Controllers\ColumnController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 // Ids must be digits (max 18, fits bigint): /boards/abc is a 404 instead of a Postgres error (500).
 Route::pattern('board', '[0-9]{1,18}');
+Route::pattern('column', '[0-9]{1,18}');
+Route::pattern('card', '[0-9]{1,18}');
 
 // Health check: used by Render to know the app is up.
 Route::get('/health', function () {
@@ -24,4 +28,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::apiResource('boards', BoardController::class);
+    Route::post('/boards/{board}/columns', [ColumnController::class, 'store']);
+    Route::patch('/columns/{column}', [ColumnController::class, 'update']);
+    Route::delete('/columns/{column}', [ColumnController::class, 'destroy']);
+    Route::post('/columns/{column}/cards', [CardController::class, 'store']);
+    Route::patch('/cards/{card}', [CardController::class, 'update']);
+    Route::delete('/cards/{card}', [CardController::class, 'destroy']);
 });

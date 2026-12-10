@@ -26,12 +26,16 @@ class BoardController extends Controller
         return response()->json($request->user()->boards()->create($data), 201);
     }
 
-    /** GET /api/boards/{board} (step 4 adds its columns and cards) */
+    /**
+     * GET /api/boards/{board}: the board with its columns and their cards, each sorted by position.
+     * load('columns.cards') is eager loading: 3 queries in total (board, columns, cards) however many columns there are,
+     * instead of one extra cards query per column (the "N+1" problem).
+     */
     public function show(Board $board)
     {
         Gate::authorize('view', $board);
 
-        return $board;
+        return $board->load('columns.cards');
     }
 
     /** PATCH /api/boards/{board}: rename */

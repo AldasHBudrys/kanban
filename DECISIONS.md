@@ -29,3 +29,7 @@
 - Board list queried through `$user->boards()` — other users' boards are never fetched, so the list needs no policy check.
 - Plain model JSON, no API Resource classes — the output needs no reshaping yet.
 - Route ids constrained to digits (`Route::pattern`, max 18) — `/boards/abc` was a Postgres error (500); now a clean 404.
+- Columns and cards reuse `BoardPolicy` through their board (`$card->column->board`) — ownership lives on the board only, so one rule covers all three; no extra policy files.
+- PATCH on a column/card ignores `position` — only the move endpoints (steps 6–7) may reorder, so positions stay server-computed.
+- `GET /boards/{id}` uses `load('columns.cards')` (eager loading) — 3 queries total instead of one per column (N+1).
+- Sibling order is `position`, then `id` — a stable tiebreak if two items ever share a position (simultaneous creates).

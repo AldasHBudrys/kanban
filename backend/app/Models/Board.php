@@ -22,6 +22,6 @@ class Board extends Model
 
     public function columns(): HasMany
     {
-        return $this->hasMany(Column::class)->orderBy('position');
+        return $this->hasMany(Column::class)->orderBy('position')->orderBy('id'); // id breaks ties if two items ever share a position
     }
 }
