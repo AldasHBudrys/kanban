@@ -16,3 +16,10 @@
 - GitHub repo private for now — making it public is a one-click choice for the CV later.
 - Git over SSH with one account-level key (moved from eneba-market's deploy key) — a deploy key only works for one repo; HTTPS push failed on Avast's certificate + a stale saved password.
 - Render URL is `kanban-api-mwub.onrender.com` (the plain name was taken) — `frontend/vercel.json` must match it.
+- React Router — the app needs URLs (/login, /boards/:id); standard and already used in eneba-market. Approved as a new dependency in step 2.
+- No Zustand: login state is a tiny store in `auth.ts` (module variable + localStorage + React's `useSyncExternalStore`) — ~15 lines replace a dependency.
+- Token in localStorage, sent as `Authorization: Bearer` — no cross-site cookie/CSRF setup between Vercel and Render; trade-off: an injected script could read it (React escapes output, no user HTML is rendered).
+- Tokens expire after 7 days; logout revokes only the current token; a 401 on any call logs out locally.
+- Same login error for unknown email and wrong password; register/login limited to 6 tries per minute per IP — no account probing, slows password guessing.
+- Demo user via `updateOrCreate` in a seeder that runs on every deploy — Render's free tier has no shell; re-running never duplicates.
+- Query cache cleared on every logout (main.tsx) — the next user in the same tab never sees the previous user's data.

@@ -1,3 +1,5 @@
+import { clearSession, getToken } from './auth'
+
 /** Carries the HTTP status so pages can tell "not found" (404) from "server down". */
 export class ApiError extends Error {
   status: number
@@ -11,18 +13,21 @@ export class ApiError extends Error {
 }
 
 /**
- * Call /api/{path} and parse JSON. Throws ApiError on non-2xx so TanStack Query shows the error state.
- * Step 2 adds the login token header here.
+ * Call /api/{path} and parse JSON. Sends the login token when there is one.
+ * Throws ApiError on non-2xx so TanStack Query shows the error state.
  */
 export async function api<T>(path: string, { method = 'GET', body }: { method?: string; body?: unknown } = {}): Promise<T> {
+  const token = getToken()
   const res = await fetch(`/api/${path}`, {
     method,
     headers: {
       Accept: 'application/json',
       ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...(token && { Authorization: `Bearer ${token}` }),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
+  if (res.status === 401 && token) clearSession() // token expired or revoked: log out locally, RequireAuth sends us to /login
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).errors)
   return res.status === 204 ? (undefined as T) : res.json()
 }

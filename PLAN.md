@@ -90,7 +90,7 @@ PATCH  /cards/{card}/move       { column_id, before_id?, after_id? }
 
 ## Status (keep updated)
 - [x] 1 Scaffold + deploy — live: https://kanban-puce-xi.vercel.app (API: https://kanban-api-mwub.onrender.com, Neon `production`); push to `main` auto-deploys both, CI green
-- [ ] 2 Auth
+- [x] 2 Auth — register/login/logout/me (Sanctum, 7-day tokens, 6/min limit), demo user demo@kanban.test / demo12345 seeded on deploy, /login /register /boards + RequireAuth
 - [ ] 3 Boards API
 - [ ] 4 Columns + cards API
 - [ ] 5 Board UI
