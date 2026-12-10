@@ -12,3 +12,7 @@
 - Backend `vendor` + `composer.lock` copied from eneba-market, skeleton cloned from the local Composer cache — Avast blocks Composer downloads; same locked versions, zero network.
 - CI tests on a Postgres container, `--fail-on-skipped` — tests skip locally without `.env.testing`; in CI a skip must fail, not pass silently.
 - No `db:seed` in the Docker start command yet — there's no seeder until step 2 (demo user).
+- Neon Postgres 18 (Frankfurt) and CI on `postgres:18` — Neon's default for new projects; CI runs the same major version so tests match production.
+- GitHub repo private for now — making it public is a one-click choice for the CV later.
+- Git over SSH with one account-level key (moved from eneba-market's deploy key) — a deploy key only works for one repo; HTTPS push failed on Avast's certificate + a stale saved password.
+- Render URL is `kanban-api-mwub.onrender.com` (the plain name was taken) — `frontend/vercel.json` must match it.

@@ -89,7 +89,7 @@ PATCH  /cards/{card}/move       { column_id, before_id?, after_id? }
 - Frontend (Vitest): the position/reorder helper, the optimistic rollback.
 
 ## Status (keep updated)
-- [ ] 1 Scaffold + deploy
+- [x] 1 Scaffold + deploy — live: https://kanban-puce-xi.vercel.app (API: https://kanban-api-mwub.onrender.com, Neon `production`); push to `main` auto-deploys both, CI green
 - [ ] 2 Auth
 - [ ] 3 Boards API
 - [ ] 4 Columns + cards API
