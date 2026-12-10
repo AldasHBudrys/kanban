@@ -20,7 +20,7 @@ export default function Boards() {
           {logout.isPending ? 'Logging out…' : 'Log out'}
         </button>
       </div>
-      <p className="mt-4 text-slate-600">Your boards will appear here (step 3).</p>
+      <p className="mt-4 text-slate-600">Your boards will appear here (step 5).</p>
     </main>
   )
 }

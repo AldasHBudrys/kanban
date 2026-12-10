@@ -23,3 +23,9 @@
 - Same login error for unknown email and wrong password; register/login limited to 6 tries per minute per IP — no account probing, slows password guessing.
 - Demo user via `updateOrCreate` in a seeder that runs on every deploy — Render's free tier has no shell; re-running never duplicates.
 - Query cache cleared on every logout (main.tsx) — the next user in the same tab never sees the previous user's data.
+- All three tables (boards, columns, cards) in one step-3 migration — step 4 needs no schema change.
+- Deletes cascade in Postgres (`cascadeOnDelete`) — deleting a board removes its columns and cards in one statement, no PHP cleanup loop.
+- Board ownership via a Laravel Policy (`BoardPolicy`, `Gate::authorize`) — one place for "who may do what"; another user's board gets 403 (as PLAN.md says; 404 would also hide that the id exists).
+- Board list queried through `$user->boards()` — other users' boards are never fetched, so the list needs no policy check.
+- Plain model JSON, no API Resource classes — the output needs no reshaping yet.
+- Route ids constrained to digits (`Route::pattern`, max 18) — `/boards/abc` was a Postgres error (500); now a clean 404.

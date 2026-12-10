@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Board;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+
+class BoardController extends Controller
+{
+    /**
+     * GET /api/boards: only the logged-in user's boards, oldest first.
+     * Querying through $request->user()->boards() means other users' boards are never fetched, so no policy check is needed.
+     * shortcut: no pagination (a user has a handful of boards); switch get() to paginate() if lists grow.
+     */
+    public function index(Request $request)
+    {
+        return $request->user()->boards()->orderBy('id')->get();
+    }
+
+    /** POST /api/boards */
+    public function store(Request $request)
+    {
+        $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+
+        return response()->json($request->user()->boards()->create($data), 201);
+    }
+
+    /** GET /api/boards/{board} (step 4 adds its columns and cards) */
+    public function show(Board $board)
+    {
+        Gate::authorize('view', $board);
+
+        return $board;
+    }
+
+    /** PATCH /api/boards/{board}: rename */
+    public function update(Request $request, Board $board)
+    {
+        Gate::authorize('update', $board);
+        $board->update($request->validate(['name' => ['required', 'string', 'max:100']]));
+
+        return $board;
+    }
+
+    /** DELETE /api/boards/{board}: columns and cards go with it (database cascade) */
+    public function destroy(Board $board)
+    {
+        Gate::authorize('delete', $board);
+        $board->delete();
+
+        return response()->noContent();
+    }
+}

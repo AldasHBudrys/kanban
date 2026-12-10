@@ -91,10 +91,12 @@ PATCH  /cards/{card}/move       { column_id, before_id?, after_id? }
 ## Status (keep updated)
 - [x] 1 Scaffold + deploy — live: https://kanban-puce-xi.vercel.app (API: https://kanban-api-mwub.onrender.com, Neon `production`); push to `main` auto-deploys both, CI green
 - [x] 2 Auth — register/login/logout/me (Sanctum, 7-day tokens, 6/min limit), demo user demo@kanban.test / demo12345 seeded on deploy, /login /register /boards + RequireAuth
-- [ ] 3 Boards API
-- [ ] 4 Columns + cards API
-- [ ] 5 Board UI
-- [ ] 6 Card drag-and-drop
-- [ ] 7 Column drag-and-drop
-- [ ] 8 Polish
-- [ ] 9 README + final deploy
+- [x] 3 Boards API — boards/columns/cards tables (DB cascades), BoardPolicy (403 for others' boards), /api/boards list/create/show/rename/delete
+- [ ] 4 Columns + cards API — est. 1.5 h
+- [ ] 5 Board UI — est. 2.5–3 h
+- [ ] 6 Card drag-and-drop — est. 3–4 h (hardest, most likely to slip)
+- [ ] 7 Column drag-and-drop — est. 1–1.5 h
+- [ ] 8 Polish — est. 2 h
+- [ ] 9 README + final deploy — est. 1 h
+
+Remaining (as of 2026-12-10): ~12–16 h of work + 15–30 min hand-testing per step ≈ 4–5 days at 1–2 steps per sitting.
