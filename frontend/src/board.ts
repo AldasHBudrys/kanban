@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { api, type Board, type Card } from './api'
+import { api, type Board, type Card, type Column } from './api'
 
 /** What the server needs for a move: the card's column and the card directly below it (null = bottom). */
 export type MoveHint = { column_id: number; before_id: number | null }
@@ -33,21 +33,45 @@ export function moveHint(board: Board, cardId: number): MoveHint {
 }
 
 export type CardMove = { cardId: number; before: Board; after: Board }
+export type ColumnMove = { columnId: number; before: Board; after: Board }
+
+/** A copy of the board with the column moved to `toIndex` (counted without the moved column, like arrayMove). */
+export function moveColumn(board: Board, columnId: number, toIndex: number): Board {
+  const column = board.columns.find((c) => c.id === columnId)
+  if (!column) return board
+  const columns = board.columns.filter((c) => c.id !== columnId)
+  columns.splice(toIndex, 0, column)
+  return { ...board, columns }
+}
+
+/** Where the column sits, in the API's terms: the column directly to its right (null = far right). */
+export function columnMoveHint(board: Board, columnId: number): { before_id: number | null } {
+  const index = board.columns.findIndex((c) => c.id === columnId)
+  if (index < 0) throw new Error(`Column ${columnId} is not on this board`)
+  return { before_id: board.columns[index + 1]?.id ?? null }
+}
 
 /**
- * Mutation options for a card move (optimistic, per PLAN.md). `before` is the board when the drag started,
- * `after` the board with the card dropped. Plain options (no React), so the rollback can be unit-tested.
+ * Mutation options for an optimistic move (per PLAN.md). `before` is the board when the drag started, `after` the
+ * board with the item dropped. Plain options (no React), so the rollback can be unit-tested.
  */
-export function cardMoveMutation(queryClient: QueryClient, boardId: string) {
+function optimisticMove<M extends { before: Board; after: Board }>(queryClient: QueryClient, boardId: string, send: (move: M) => Promise<unknown>) {
   const key = ['board', boardId]
   return {
-    mutationFn: ({ cardId, after }: CardMove) =>
-      api<Card>(`cards/${cardId}/move`, { method: 'PATCH', body: moveHint(after, cardId) }),
-    onMutate: async ({ after }: CardMove) => {
+    mutationFn: send,
+    onMutate: async ({ after }: M) => {
       await queryClient.cancelQueries({ queryKey: key }) // a refetch still in flight must not overwrite the new order
       queryClient.setQueryData(key, after) // screen updates now, before the server answers
     },
-    onError: (_error: unknown, { before }: CardMove) => queryClient.setQueryData(key, before), // roll back
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }), // reload either way (a rebalance moves other cards' numbers)
+    onError: (_error: unknown, { before }: M) => queryClient.setQueryData(key, before), // roll back
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key }), // reload either way (a rebalance moves other items' numbers)
   }
 }
+
+export const cardMoveMutation = (queryClient: QueryClient, boardId: string) =>
+  optimisticMove(queryClient, boardId, ({ cardId, after }: CardMove) =>
+    api<Card>(`cards/${cardId}/move`, { method: 'PATCH', body: moveHint(after, cardId) }))
+
+export const columnMoveMutation = (queryClient: QueryClient, boardId: string) =>
+  optimisticMove(queryClient, boardId, ({ columnId, after }: ColumnMove) =>
+    api<Column>(`columns/${columnId}/move`, { method: 'PATCH', body: columnMoveHint(after, columnId) }))

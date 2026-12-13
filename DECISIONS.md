@@ -49,3 +49,8 @@
 - Column drop target is the cards `<ul>` (with a min height), not the whole column — padding around it confused keyboard moves; drag overlay isn't rotated for the same reason.
 - Dropping on a card puts the moved card above it (dnd-kit's sortable rule); to reach the bottom you drag past the last card. Tried a "lower half = below" tweak — it fought dnd-kit's sorting and flickered.
 - Session is saved under the localStorage key `kanban-session`, not `auth`, and only a value with a string `token` counts — another app on the same dev origin (eneba-market on localhost:5173) used `auth`, which made Kanban think you were logged in.
+- Column moves reuse the card pattern: `Position::place()` now holds the find-gap-or-renumber logic for both, so the controllers only validate and lock.
+- Column move body is `{ before_id }` with `present` validation — an empty body is a 422, not a silent "move to the far right".
+- Columns and cards share one DndContext (one drag at a time); drag ids are `col-<id>` (column), `list-<id>` (its card list), number (card), and each drag only collides with its own kind of target.
+- A column is dragged by a ⋮⋮ grip button, not its header — the name stays click-to-rename.
+- Optimistic-move mutation options are one shared `optimisticMove()` in board.ts; card and column moves only supply the request.

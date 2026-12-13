@@ -77,17 +77,7 @@ class CardController extends Controller
             // Lock the target column's cards so two moves into the same column can't interleave.
             $siblings = Card::where('column_id', $columnId)->whereKeyNot($card->id)
                 ->orderBy('position')->orderBy('id')->lockForUpdate()->get(['id', 'position']);
-            $index = $beforeId === null ? false : $siblings->search(fn (Card $c) => $c->id === $beforeId);
-            $index = $index === false ? $siblings->count() : $index; // not found (moved away meanwhile) = bottom
-
-            $position = Position::between($siblings[$index - 1]->position ?? null, $siblings[$index]->position ?? null);
-            if ($position === null) {
-                // No gap left: renumber the column 1000, 2000, … leaving the slot at $index free for this card.
-                foreach ($siblings as $i => $sibling) {
-                    $sibling->update(['position' => ($i < $index ? $i + 1 : $i + 2) * Position::GAP]);
-                }
-                $position = ($index + 1) * Position::GAP;
-            }
+            $position = Position::place($siblings, $beforeId);
 
             $card->column_id = $columnId; // set directly: column_id is deliberately not mass-assignable
             $card->position = $position;

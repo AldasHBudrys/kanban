@@ -1,7 +1,7 @@
 import { MutationObserver, QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Board } from './api'
-import { cardMoveMutation, moveCard, moveHint } from './board'
+import { cardMoveMutation, columnMoveHint, columnMoveMutation, moveCard, moveColumn, moveHint } from './board'
 
 const card = (id: number, column_id: number) => ({ id, column_id, title: `Card ${id}`, description: null, position: id * 1000 })
 // Todo: 1, 2, 3 · Done: 4 · Empty: (none)
@@ -67,5 +67,32 @@ describe('cardMoveMutation', () => {
   it('rolls back to the board from before the drag when the server fails', async () => {
     const { cached } = await run(500)
     expect(ids(cached)).toEqual(ids(board)) // back to [[1, 2, 3], [4], []]
+  })
+})
+
+const columnIds = (b: Board) => b.columns.map((c) => c.id)
+
+describe('moveColumn + columnMoveHint', () => {
+  it('reorders columns and names the column to the right (null at the far right)', () => {
+    expect(columnIds(moveColumn(board, 30, 0))).toEqual([30, 10, 20])
+    expect(columnIds(moveColumn(board, 10, 2))).toEqual([20, 30, 10])
+    expect(columnIds(board)).toEqual([10, 20, 30]) // original untouched
+    expect(columnMoveHint(moveColumn(board, 30, 0), 30)).toEqual({ before_id: 10 })
+    expect(columnMoveHint(board, 30)).toEqual({ before_id: null })
+  })
+})
+
+describe('columnMoveMutation', () => {
+  it('sends the hint, and rolls back when the server fails', async () => {
+    for (const status of [200, 500]) {
+      const fetch = vi.fn(async () => new Response(status === 200 ? '{}' : null, { status }))
+      vi.stubGlobal('fetch', fetch)
+      const client = new QueryClient()
+      client.setQueryData(['board', '7'], board)
+      const after = moveColumn(board, 30, 0)
+      await new MutationObserver(client, columnMoveMutation(client, '7')).mutate({ columnId: 30, before: board, after }).catch(() => {})
+      expect(fetch).toHaveBeenCalledWith('/api/columns/30/move', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ before_id: 10 }) }))
+      expect(columnIds(client.getQueryData<Board>(['board', '7'])!)).toEqual(status === 200 ? [30, 10, 20] : [10, 20, 30])
+    }
   })
 })

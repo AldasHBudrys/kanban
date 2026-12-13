@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Database\Eloquent\Collection;
+
 /**
  * Gap-based ordering (see PLAN.md): items sit at 1000, 2000, 3000… so a move only changes the moved item's number.
  */
@@ -22,5 +24,26 @@ final class Position
         $mid = intdiv($low + $next, 2);
 
         return $mid > $low ? $mid : null;
+    }
+
+    /**
+     * The position for an item dropped directly above/left of $beforeId (null = at the end) in a list of $siblings
+     * (the other items, sorted, without the moved one; the caller locks them). If there's no gap left, renumbers the
+     * siblings 1000, 2000, ... leaving that slot free. Used by both card and column moves.
+     */
+    public static function place(Collection $siblings, ?int $beforeId): int
+    {
+        $index = $beforeId === null ? false : $siblings->search(fn ($item) => $item->id === $beforeId);
+        $index = $index === false ? $siblings->count() : $index; // not found (moved away meanwhile) = end
+
+        $position = self::between($siblings[$index - 1]->position ?? null, $siblings[$index]->position ?? null);
+        if ($position !== null) {
+            return $position;
+        }
+        foreach ($siblings as $i => $sibling) {
+            $sibling->update(['position' => ($i < $index ? $i + 1 : $i + 2) * self::GAP]);
+        }
+
+        return ($index + 1) * self::GAP;
     }
 }

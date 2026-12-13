@@ -30,6 +30,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('boards', BoardController::class);
     Route::post('/boards/{board}/columns', [ColumnController::class, 'store']);
     Route::patch('/columns/{column}', [ColumnController::class, 'update']);
+    Route::patch('/columns/{column}/move', [ColumnController::class, 'move']);
     Route::delete('/columns/{column}', [ColumnController::class, 'destroy']);
     Route::post('/columns/{column}/cards', [CardController::class, 'store']);
     Route::patch('/cards/{card}', [CardController::class, 'update']);

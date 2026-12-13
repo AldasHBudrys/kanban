@@ -58,7 +58,7 @@ GET    /boards                  POST /boards
 GET    /boards/{board}          → board + columns + cards nested (one request; eager loading with('columns.cards') = 3 queries, no N+1)
 PATCH  /boards/{board}          DELETE /boards/{board}
 POST   /boards/{board}/columns  PATCH /columns/{column}   DELETE /columns/{column}
-PATCH  /columns/{column}/move   { before_id?, after_id? }
+PATCH  /columns/{column}/move   { before_id }   (column directly to the right; null = far right)
 POST   /columns/{column}/cards  PATCH /cards/{card}       DELETE /cards/{card}
 PATCH  /cards/{card}/move       { column_id, before_id }   (before_id = card to land above; null = bottom — the server finds the other neighbour)
 ```
@@ -95,7 +95,7 @@ PATCH  /cards/{card}/move       { column_id, before_id }   (before_id = card to 
 - [x] 4 Columns + cards API — create/rename/delete columns, create/edit/delete cards (new items at last + 1000), GET /boards/{id} nested (eager loaded), ownership via BoardPolicy
 - [x] 5 Board UI — /boards list + create, /boards/:id with inline rename (Enter/Esc/click-away), add/edit/delete columns and cards, saves keep your text on failure, demo Welcome board seeded
 - [x] 6 Card drag-and-drop — PATCH /cards/{id}/move with one `before_id` hint (server computes the gap position, rebalances in a locked transaction), dnd-kit mouse + keyboard (Space/arrows/Space, Esc), optimistic with rollback + error banner, screen-reader announcements
-- [ ] 7 Column drag-and-drop — est. 1–1.5 h
+- [x] 7 Column drag-and-drop — PATCH /columns/{id}/move { before_id }, shared Position::place for cards + columns, drag by a ⋮⋮ grip (mouse + keyboard Left/Right), optimistic with rollback
 - [ ] 8 Polish — est. 2 h
 - [ ] 9 README + final deploy — est. 1 h
 
