@@ -60,7 +60,7 @@ PATCH  /boards/{board}          DELETE /boards/{board}
 POST   /boards/{board}/columns  PATCH /columns/{column}   DELETE /columns/{column}
 PATCH  /columns/{column}/move   { before_id?, after_id? }
 POST   /columns/{column}/cards  PATCH /cards/{card}       DELETE /cards/{card}
-PATCH  /cards/{card}/move       { column_id, before_id?, after_id? }
+PATCH  /cards/{card}/move       { column_id, before_id }   (before_id = card to land above; null = bottom — the server finds the other neighbour)
 ```
 - Authorization via **Laravel Policies**: a user may only touch their own boards (and the columns/cards in them).
 - Move validation: the target column must be on the same board as the card.
@@ -94,7 +94,7 @@ PATCH  /cards/{card}/move       { column_id, before_id?, after_id? }
 - [x] 3 Boards API — boards/columns/cards tables (DB cascades), BoardPolicy (403 for others' boards), /api/boards list/create/show/rename/delete
 - [x] 4 Columns + cards API — create/rename/delete columns, create/edit/delete cards (new items at last + 1000), GET /boards/{id} nested (eager loaded), ownership via BoardPolicy
 - [x] 5 Board UI — /boards list + create, /boards/:id with inline rename (Enter/Esc/click-away), add/edit/delete columns and cards, saves keep your text on failure, demo Welcome board seeded
-- [ ] 6 Card drag-and-drop — est. 3–4 h (hardest, most likely to slip)
+- [x] 6 Card drag-and-drop — PATCH /cards/{id}/move with one `before_id` hint (server computes the gap position, rebalances in a locked transaction), dnd-kit mouse + keyboard (Space/arrows/Space, Esc), optimistic with rollback + error banner, screen-reader announcements
 - [ ] 7 Column drag-and-drop — est. 1–1.5 h
 - [ ] 8 Polish — est. 2 h
 - [ ] 9 README + final deploy — est. 1 h

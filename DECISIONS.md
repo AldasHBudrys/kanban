@@ -41,3 +41,11 @@
 - No React component tests — would need `@testing-library/react` + jsdom (new deps); UI checked by hand, logic tests come with step 6.
 - 4xx errors aren't retried by TanStack Query (`main.tsx`) — a 404 board shows "not found" immediately instead of after 3 retries.
 - Demo seeder creates a "Welcome board" only when the demo user has none — never duplicated per deploy.
+- Card move API takes one hint, `before_id` (null = bottom), instead of before+after — the server reads the other neighbour itself, so the client can't send a contradictory pair.
+- Position math lives in `App\Support\Position::between()` (pure, unit-tested); the move runs in a transaction with `lockForUpdate` on the column's cards so two moves at once can't pick the same gap.
+- No gap left → renumber that column to 1000, 2000, … leaving the slot for the moved card — one rare bulk update instead of fractional/string positions.
+- Optimistic moves: the drag edits the query cache directly; a snapshot from drag start restores it on error/cancel, then the board is refetched. Tested without React via TanStack's `MutationObserver`.
+- Keyboard drag uses Space only (Enter opens the card editor); Left/Right pick the neighbouring column from board data — dnd-kit's screen-position guess misfired in the sideways-scrolling row.
+- Column drop target is the cards `<ul>` (with a min height), not the whole column — padding around it confused keyboard moves; drag overlay isn't rotated for the same reason.
+- Dropping on a card puts the moved card above it (dnd-kit's sortable rule); to reach the bottom you drag past the last card. Tried a "lower half = below" tweak — it fought dnd-kit's sorting and flickered.
+- Session is saved under the localStorage key `kanban-session`, not `auth`, and only a value with a string `token` counts — another app on the same dev origin (eneba-market on localhost:5173) used `auth`, which made Kanban think you were logged in.

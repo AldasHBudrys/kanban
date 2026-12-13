@@ -1,17 +1,28 @@
+import {
+  closestCorners, DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, useDroppable, useSensor, useSensors,
+  type Announcements, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent, type KeyboardCoordinateGetter, type UniqueIdentifier,
+} from '@dnd-kit/core'
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import AddForm from '../components/AddForm'
 import InlineEdit from '../components/InlineEdit'
 import { api, ApiError, type Board, type Card, type Column } from '../api'
+import { cardMoveMutation, columnOf, moveCard, moveHint } from '../board'
 
 type Change = { path: string; method: 'POST' | 'PATCH' | 'DELETE'; body?: unknown }
 type Save = (change: Change) => Promise<boolean> // true = saved; never throws (the page shows the error)
 
+// Drag ids: cards use their numeric id, columns a "col-" string, so the two can never clash.
+const columnDropId = (id: number) => `col-${id}`
+const droppedColumnId = (id: UniqueIdentifier) => (typeof id === 'string' ? Number(id.slice(4)) : null)
+
 /**
  * /boards/:id: the whole board comes from one request (GET /boards/{id} nests columns and cards).
- * Every edit is sent to the API, then the board is refetched. shortcut: not optimistic yet; the screen updates after the
- * server answers (a fraction of a second). Step 6 adds optimistic updates with rollback for dragging.
+ * Edits are sent to the API, then the board is refetched. Card drags are optimistic: the cached board changes while
+ * you drag, and rolls back if the server refuses the move (see board.ts).
  */
 export default function BoardPage() {
   const { id } = useParams()
@@ -29,6 +40,9 @@ export default function BoardPage() {
     },
   })
   const save: Save = (c) => change.mutateAsync(c).then(() => true, () => false)
+
+  const move = useMutation(cardMoveMutation(queryClient, id!))
+  const drag = useCardDrag(key, (m) => move.mutate(m))
 
   const remove = useMutation({
     mutationFn: () => api(`boards/${id}`, { method: 'DELETE' }),
@@ -66,24 +80,134 @@ export default function BoardPage() {
           Delete board
         </button>
       </div>
-      {(change.isError || remove.isError) && (
+      {(change.isError || remove.isError || move.isError) && (
         <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">Couldn't save that change. Try again.</p>
       )}
 
-      {/* Columns sit in a row that scrolls sideways when they don't fit; the page itself never scrolls sideways. */}
-      <div className="mt-5 flex items-start gap-3 overflow-x-auto pb-4">
-        {b.columns.map((c) => <ColumnView key={c.id} column={c} save={save} />)}
-        <section aria-label="Add column" className="w-72 shrink-0 rounded-lg bg-slate-200/50 p-2">
-          <AddForm label="New column name" placeholder="Add a column" maxLength={100}
-            onAdd={(name) => save({ path: `boards/${b.id}/columns`, method: 'POST', body: { name } })} />
-        </section>
-      </div>
+      {/* measuring Always: re-measure columns during a drag, since the row scrolls sideways and cards move between lists */}
+      <DndContext sensors={drag.sensors} collisionDetection={drag.collisionDetection} accessibility={drag.accessibility}
+        measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        onDragStart={drag.onDragStart} onDragOver={drag.onDragOver} onDragEnd={drag.onDragEnd} onDragCancel={drag.onDragCancel}>
+        {/* Columns sit in a row that scrolls sideways when they don't fit; the page itself never scrolls sideways. */}
+        <div className="mt-5 flex items-start gap-3 overflow-x-auto pb-4">
+          {b.columns.map((c) => <ColumnView key={c.id} column={c} save={save} />)}
+          <section aria-label="Add column" className="w-72 shrink-0 rounded-lg bg-slate-200/50 p-2">
+            <AddForm label="New column name" placeholder="Add a column" maxLength={100}
+              onAdd={(name) => save({ path: `boards/${b.id}/columns`, method: 'POST', body: { name } })} />
+          </section>
+        </div>
+        {/* The card under the pointer while dragging; the original stays in the list as a faded placeholder. */}
+        <DragOverlay>{drag.active && <CardFace card={drag.active} className="shadow-lg ring-2 ring-blue-500" /* no rotate: a tilted box confuses arrow-key moves */ />}</DragOverlay>
+      </DndContext>
     </main>
   )
 }
 
+/**
+ * Drag-and-drop for cards. While dragging between columns the card moves in the cached board (so the target column
+ * opens a gap); on drop the final spot is sent to the server. `before` is the board from drag start, used for rollback.
+ */
+function useCardDrag(key: unknown[], commit: (m: { cardId: number; before: Board; after: Board }) => void) {
+  const queryClient = useQueryClient()
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const before = useRef<Board | null>(null)
+  const current = () => queryClient.getQueryData<Board>(key)!
+  // Arrow keys while dragging: up/down use dnd-kit's sortable logic; left/right jump to the neighbouring column.
+  // dnd-kit guesses left/right from screen positions, which misfires in a sideways-scrolling row (it may scroll instead of
+  // moving), so for left/right we pick the column from the board data and force it as the drop target.
+  const keyboardColumn = useRef<string | null>(null)
+  const collisionDetection: CollisionDetection = (args) => (keyboardColumn.current ? [{ id: keyboardColumn.current }] : closestCorners(args))
+  const keyboardCoordinates: KeyboardCoordinateGetter = (event, args) => {
+    keyboardColumn.current = null
+    if (event.code !== 'ArrowLeft' && event.code !== 'ArrowRight') return sortableKeyboardCoordinates(event, args)
+    event.preventDefault()
+    const board = current()
+    const from = board.columns.findIndex((c) => c.id === columnOf(board, Number(args.context.active?.id))?.id)
+    const target = board.columns[from + (event.code === 'ArrowRight' ? 1 : -1)]
+    const list = target && args.context.droppableContainers.get(columnDropId(target.id))?.node.current
+    if (!list) return undefined // no column that way: stay put
+    keyboardColumn.current = columnDropId(target.id)
+    list.scrollIntoView({ block: 'nearest', inline: 'nearest' }) // scroll first, then measure, so the numbers match the screen
+    const rect = list.getBoundingClientRect()
+    return { x: rect.left, y: rect.bottom } // the card lands at the bottom of that column, so put the overlay there too
+  }
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), // a plain click still opens the editor
+    // Space picks up / drops, Esc cancels. Enter is left alone because it opens the card editor.
+    useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates, keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] } }),
+  )
+
+  // Screen reader messages with card titles instead of dnd-kit's default "draggable item 5".
+  const title = (id: UniqueIdentifier) => columnOf(current(), Number(id))?.cards.find((c) => c.id === id)?.title ?? 'card'
+  // Where the card lands if dropped on `overId`: it takes the hovered card's slot (same rule as onDragEnd below).
+  const landing = (activeId: UniqueIdentifier, overId: UniqueIdentifier) => {
+    const board = current()
+    const column = board.columns.find((c) => c.id === (droppedColumnId(overId) ?? columnOf(board, Number(overId))?.id))
+    if (!column) return 'nowhere'
+    const own = column.cards.findIndex((c) => c.id === activeId)
+    const hovered = column.cards.findIndex((c) => c.id === overId)
+    const index = hovered >= 0 ? hovered : own >= 0 ? own : column.cards.length
+    return `position ${index + 1} of ${column.cards.length + (own >= 0 ? 0 : 1)} in column ${column.name}`
+  }
+  const accessibility: { announcements: Announcements; screenReaderInstructions: { draggable: string } } = {
+    screenReaderInstructions: { draggable: 'Press Enter to edit this card. To move it, press Space, use the arrow keys, then Space to drop or Escape to cancel.' },
+    announcements: {
+      onDragStart: ({ active }) => `Picked up card ${title(active.id)}.`,
+      onDragOver: ({ active, over }) => (over ? `Card ${title(active.id)} is at ${landing(active.id, over.id)}.` : `Card ${title(active.id)} is not over a column.`),
+      onDragEnd: ({ active, over }) => (over ? `Dropped card ${title(active.id)} at ${landing(active.id, over.id)}.` : `Card ${title(active.id)} was put back.`),
+      onDragCancel: ({ active }) => `Moving card ${title(active.id)} was cancelled.`,
+    },
+  }
+
+  const onDragStart = ({ active }: DragStartEvent) => {
+    keyboardColumn.current = null
+    queryClient.cancelQueries({ queryKey: key }) // a background refetch mid-drag would undo the preview
+    before.current = current()
+    setActiveId(Number(active.id))
+  }
+
+  // Crossing into another column: move the card there now, so that column makes room for it.
+  const onDragOver = ({ active, over }: DragOverEvent) => {
+    if (!over || over.id === active.id) return
+    const board = current()
+    const from = columnOf(board, Number(active.id))
+    const to = board.columns.find((c) => c.id === (droppedColumnId(over.id) ?? columnOf(board, Number(over.id))?.id))
+    if (!from || !to || from.id === to.id) return // same column: SortableContext animates the gap itself
+    const overIndex = to.cards.findIndex((c) => c.id === over.id)
+    queryClient.setQueryData(key, moveCard(board, Number(active.id), to.id, overIndex < 0 ? to.cards.length : overIndex))
+  }
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    keyboardColumn.current = null
+    const start = before.current
+    before.current = null
+    setActiveId(null)
+    if (!start) return
+    if (!over) return void queryClient.setQueryData(key, start) // dropped outside every column
+    const cardId = Number(active.id)
+    const board = current()
+    const column = columnOf(board, cardId)!
+    const overIndex = column.cards.findIndex((c) => c.id === over.id)
+    const after = overIndex < 0 ? board : moveCard(board, cardId, column.id, overIndex) // reorder within the final column
+    const same = JSON.stringify(moveHint(start, cardId)) === JSON.stringify(moveHint(after, cardId))
+    if (same) return void queryClient.setQueryData(key, start) // dropped where it started: nothing to save
+    commit({ cardId, before: start, after })
+  }
+
+  const onDragCancel = () => { // Esc: put everything back
+    keyboardColumn.current = null
+    if (before.current) queryClient.setQueryData(key, before.current)
+    before.current = null
+    setActiveId(null)
+  }
+
+  const active = activeId === null ? null : columnOf(current(), activeId)?.cards.find((c) => c.id === activeId) ?? null
+  return { sensors, collisionDetection, accessibility, active, onDragStart, onDragOver, onDragEnd, onDragCancel }
+}
+
 function ColumnView({ column: c, save }: { column: Column; save: Save }) {
   const n = c.cards.length
+  const { setNodeRef } = useDroppable({ id: columnDropId(c.id) }) // lets a card be dropped on an empty column or below the last card
   const confirmDelete = () =>
     confirm(n ? `Delete column "${c.name}" and its ${n} card${n === 1 ? '' : 's'}?` : `Delete column "${c.name}"?`)
 
@@ -99,9 +223,13 @@ function ColumnView({ column: c, save }: { column: Column; save: Save }) {
           onClick={() => confirmDelete() && save({ path: `columns/${c.id}`, method: 'DELETE' })}
           className="rounded px-1.5 text-slate-500 hover:bg-slate-300 hover:text-red-700">✕</button>
       </div>
-      <ul className="flex flex-col gap-2">
-        {c.cards.map((card) => <CardView key={card.id} card={card} save={save} />)}
-      </ul>
+      <SortableContext items={c.cards.map((card) => card.id)} strategy={verticalListSortingStrategy}>
+        {/* The list (not the whole column) is the drop target: its left edge lines up with the cards, which arrow-key
+            moves rely on. min-h keeps an empty column droppable. */}
+        <ul ref={setNodeRef} className="flex min-h-10 flex-col gap-2">
+          {c.cards.map((card) => <CardView key={card.id} card={card} save={save} />)}
+        </ul>
+      </SortableContext>
       <div className="mt-2">
         <AddForm label={`New card in ${c.name}`} placeholder="Add a card" maxLength={200}
           onAdd={(title) => save({ path: `columns/${c.id}/cards`, method: 'POST', body: { title } })} />
@@ -110,9 +238,25 @@ function ColumnView({ column: c, save }: { column: Column; save: Save }) {
   )
 }
 
-/** A card: click to edit it in place (title + description). Enter in the title saves, Esc cancels. */
+/** The card's look, shared by the list and the drag overlay. */
+function CardFace({ card, className = '' }: { card: Card; className?: string }) {
+  return (
+    <div className={`w-full rounded-md bg-white p-2 text-left text-sm shadow-sm [overflow-wrap:anywhere] ${className}`}>
+      <span className="block font-medium">{card.title}</span>
+      {card.description && <span className="mt-1 line-clamp-3 whitespace-pre-line text-slate-600">{card.description}</span>}
+    </div>
+  )
+}
+
+/**
+ * A card: drag it to move (mouse, touch or keyboard), click or Enter to edit it in place (title + description).
+ * In the editor, Enter in the title saves and Esc cancels.
+ */
 function CardView({ card, save }: { card: Card; save: Save }) {
   const [editing, setEditing] = useState(false)
+  // The <li> is what moves; the card button is what you grab. A card being edited can't be dragged.
+  const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({ id: card.id, disabled: editing })
+  const style = { transform: CSS.Translate.toString(transform), transition }
   const opener = useRef<HTMLButtonElement>(null)
   const wasEditing = useRef(false)
   useEffect(() => { // when the editor closes, put focus back on the card so keyboard users keep their place
@@ -122,11 +266,11 @@ function CardView({ card, save }: { card: Card; save: Save }) {
 
   if (!editing) {
     return (
-      <li>
-        <button ref={opener} onClick={() => setEditing(true)} aria-label={`Edit card ${card.title}`}
-          className="w-full rounded-md bg-white p-2 text-left text-sm shadow-sm [overflow-wrap:anywhere] hover:ring-2 hover:ring-blue-300">
-          <span className="font-medium">{card.title}</span>
-          {card.description && <span className="mt-1 line-clamp-3 whitespace-pre-line text-slate-600">{card.description}</span>}
+      <li ref={setNodeRef} style={style} className={isDragging ? 'opacity-40' : ''}>
+        <button ref={(el) => { opener.current = el; setActivatorNodeRef(el) }} {...attributes} {...listeners}
+          onClick={() => setEditing(true)} aria-label={`Edit card ${card.title}`}
+          className="block w-full touch-manipulation rounded-md text-left hover:ring-2 hover:ring-blue-300">
+          <CardFace card={card} />
         </button>
       </li>
     )
@@ -144,7 +288,7 @@ function CardView({ card, save }: { card: Card; save: Save }) {
   }
 
   return (
-    <li>
+    <li ref={setNodeRef} style={style}>
       <form onSubmit={submit} onKeyDown={(e) => {
         if (e.key === 'Escape') setEditing(false)
         if (e.key === 'Enter' && e.target instanceof HTMLInputElement) { // Enter in the title saves (in the description it's a new line)

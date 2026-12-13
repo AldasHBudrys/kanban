@@ -33,5 +33,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/columns/{column}', [ColumnController::class, 'destroy']);
     Route::post('/columns/{column}/cards', [CardController::class, 'store']);
     Route::patch('/cards/{card}', [CardController::class, 'update']);
+    Route::patch('/cards/{card}/move', [CardController::class, 'move']);
     Route::delete('/cards/{card}', [CardController::class, 'destroy']);
 });

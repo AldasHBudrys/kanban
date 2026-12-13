@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 export type User = { id: number; name: string; email: string }
 export type Session = { token: string; user: User }
 
-const KEY = 'auth'
+const KEY = 'kanban-session' // app-specific: other apps on the same origin (e.g. localhost:5173 in dev) may use 'auth'
 const listeners = new Set<() => void>()
 
 /**
@@ -14,7 +14,8 @@ let session: Session | null = load()
 
 function load(): Session | null {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    return typeof stored?.token === 'string' ? stored : null // anything else isn't a session we wrote
   } catch {
     return null // corrupt value, or no localStorage (tests): start logged out
   }
