@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Board;
+use App\Models\Card;
 use App\Models\User;
 use Database\Seeders\DemoUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -69,6 +71,12 @@ class AuthApiTest extends TestCase
         $this->seed(DemoUserSeeder::class);
 
         $this->assertSame(1, User::count());
+        $this->assertSame(['Welcome board'], Board::pluck('name')->all()); // sample board created once, not per deploy
+        $this->assertSame(5, Card::count());
+
+        Board::query()->delete(); // a visitor deleted it: the next deploy brings it back
+        $this->seed(DemoUserSeeder::class);
+        $this->assertSame(1, Board::count());
         $this->postJson('/api/login', ['email' => DemoUserSeeder::EMAIL, 'password' => DemoUserSeeder::PASSWORD])->assertOk();
     }
 }

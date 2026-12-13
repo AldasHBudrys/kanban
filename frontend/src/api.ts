@@ -31,3 +31,8 @@ export async function api<T>(path: string, { method = 'GET', body }: { method?: 
   if (!res.ok) throw new ApiError(res.status, (await res.json().catch(() => ({}))).errors)
   return res.status === 204 ? (undefined as T) : res.json()
 }
+
+// Shapes returned by the backend (see BoardController::show: board → columns → cards, each sorted by position).
+export type Card = { id: number; column_id: number; title: string; description: string | null; position: number }
+export type Column = { id: number; board_id: number; name: string; position: number; cards: Card[] }
+export type Board = { id: number; name: string; columns: Column[] }

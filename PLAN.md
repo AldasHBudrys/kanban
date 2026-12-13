@@ -55,7 +55,7 @@ Indexes: `columns(board_id, position)`, `cards(column_id, position)`.
 ```
 POST   /register, /login        POST /logout    GET /me
 GET    /boards                  POST /boards
-GET    /boards/{board}          → board + columns + cards nested (one query: with('columns.cards'))
+GET    /boards/{board}          → board + columns + cards nested (one request; eager loading with('columns.cards') = 3 queries, no N+1)
 PATCH  /boards/{board}          DELETE /boards/{board}
 POST   /boards/{board}/columns  PATCH /columns/{column}   DELETE /columns/{column}
 PATCH  /columns/{column}/move   { before_id?, after_id? }
@@ -93,7 +93,7 @@ PATCH  /cards/{card}/move       { column_id, before_id?, after_id? }
 - [x] 2 Auth — register/login/logout/me (Sanctum, 7-day tokens, 6/min limit), demo user demo@kanban.test / demo12345 seeded on deploy, /login /register /boards + RequireAuth
 - [x] 3 Boards API — boards/columns/cards tables (DB cascades), BoardPolicy (403 for others' boards), /api/boards list/create/show/rename/delete
 - [x] 4 Columns + cards API — create/rename/delete columns, create/edit/delete cards (new items at last + 1000), GET /boards/{id} nested (eager loaded), ownership via BoardPolicy
-- [ ] 5 Board UI — est. 2.5–3 h
+- [x] 5 Board UI — /boards list + create, /boards/:id with inline rename (Enter/Esc/click-away), add/edit/delete columns and cards, saves keep your text on failure, demo Welcome board seeded
 - [ ] 6 Card drag-and-drop — est. 3–4 h (hardest, most likely to slip)
 - [ ] 7 Column drag-and-drop — est. 1–1.5 h
 - [ ] 8 Polish — est. 2 h

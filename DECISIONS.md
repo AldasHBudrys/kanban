@@ -33,3 +33,11 @@
 - PATCH on a column/card ignores `position` — only the move endpoints (steps 6–7) may reorder, so positions stay server-computed.
 - `GET /boards/{id}` uses `load('columns.cards')` (eager loading) — 3 queries total instead of one per column (N+1).
 - Sibling order is `position`, then `id` — a stable tiebreak if two items ever share a position (simultaneous creates).
+- Shared `Layout` (header + `<Outlet />`) for logged-in pages — copied from eneba-market's pattern; header/logout written once.
+- Board page: one generic mutation, then refetch the board — not optimistic yet (step 6 adds that for dragging); simplest correct flow for create/rename/delete.
+- Inline editing (`InlineEdit`, card editor in place) instead of a modal — keeps keyboard focus in place and won't fight dnd-kit in step 6. Enter is `preventDefault`ed so it can't re-click the element that gets focus back.
+- Add forms and the card editor clear/close only after the server confirms — a failed save keeps what you typed.
+- Native `confirm()` before deletes — zero code; a styled dialog can come in polish if needed.
+- No React component tests — would need `@testing-library/react` + jsdom (new deps); UI checked by hand, logic tests come with step 6.
+- 4xx errors aren't retried by TanStack Query (`main.tsx`) — a 404 board shows "not found" immediately instead of after 3 retries.
+- Demo seeder creates a "Welcome board" only when the demo user has none — never duplicated per deploy.

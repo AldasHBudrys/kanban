@@ -1,26 +1,46 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { api } from '../api'
-import { clearSession, type User } from '../auth'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate } from 'react-router'
+import AddForm from '../components/AddForm'
+import { api, type Board } from '../api'
 
-/** Placeholder until step 3 adds the board list. Calling /me proves the token works (a 401 logs you out). */
+/** /boards: my boards as tiles + a "new board" form that opens the new board straight away. */
 export default function Boards() {
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api<User>('me') })
-  const logout = useMutation({
-    mutationFn: () => api('logout', { method: 'POST' }),
-    onSettled: clearSession, // log out locally even if the server call fails (e.g. backend asleep)
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const boards = useQuery({ queryKey: ['boards'], queryFn: () => api<Board[]>('boards') })
+  const create = useMutation({
+    mutationFn: (name: string) => api<Board>('boards', { method: 'POST', body: { name } }),
+    onSuccess: (board) => {
+      queryClient.invalidateQueries({ queryKey: ['boards'] })
+      navigate(`/boards/${board.id}`)
+    },
   })
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10">
+    <main className="mx-auto max-w-5xl px-4 py-8">
       <title>Boards | Kanban</title>
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">Hello, {me.data?.name ?? '…'}</h1>
-        <button onClick={() => logout.mutate()} disabled={logout.isPending}
-          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-semibold hover:bg-white disabled:opacity-60">
-          {logout.isPending ? 'Logging out…' : 'Log out'}
-        </button>
+      <h1 className="text-2xl font-bold">Your boards</h1>
+
+      <div className="mt-4 max-w-sm">
+        <AddForm label="New board name" placeholder="New board name" maxLength={100} disabled={create.isPending}
+          onAdd={(name) => create.mutateAsync(name).then(() => true, () => false)} />
+        {create.isError && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">Couldn't create the board. Try again.</p>}
       </div>
-      <p className="mt-4 text-slate-600">Your boards will appear here (step 5).</p>
+
+      {boards.isPending && <p className="mt-6 text-slate-600">Loading…</p>}
+      {boards.isError && <p role="alert" className="mt-6 font-semibold text-red-700">Couldn't load your boards. Refresh to try again.</p>}
+      {boards.data?.length === 0 && <p className="mt-6 text-slate-600">No boards yet. Create your first one above.</p>}
+
+      <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {boards.data?.map((b) => (
+          <li key={b.id}>
+            <Link to={`/boards/${b.id}`}
+              className="block h-full rounded-lg bg-white p-4 font-semibold shadow-sm [overflow-wrap:anywhere] hover:shadow-md">
+              {b.name}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </main>
   )
 }
