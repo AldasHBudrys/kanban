@@ -4,9 +4,6 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError } from '../api'
 import { safeNext, setSession, useSession, type Session } from '../auth'
 
-// Public demo account, seeded on every deploy (backend DemoUserSeeder).
-const DEMO = { email: 'demo@kanban.test', password: 'demo12345' }
-
 export function Login() {
   return (
     <AuthForm
@@ -48,8 +45,9 @@ function AuthForm({ title, endpoint, fields, switchTo, showDemo }: Props) {
   const session = useSession()
   const next = safeNext(params.get('next'))
 
+  // `path` is this form's endpoint, or 'demo' for the demo button (the server makes a throwaway account for this visitor).
   const submit = useMutation({
-    mutationFn: (form: Record<string, FormDataEntryValue>) => api<Session>(endpoint, { method: 'POST', body: form }),
+    mutationFn: ({ path, body }: { path: string; body: Record<string, FormDataEntryValue> }) => api<Session>(path, { method: 'POST', body }),
     onSuccess: (s) => {
       setSession(s)
       navigate(next, { replace: true })
@@ -65,7 +63,7 @@ function AuthForm({ title, endpoint, fields, switchTo, showDemo }: Props) {
     : submit.isError && Object.keys(fieldErrors).length === 0 ? 'Something went wrong. Try again.' : null
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    submit.mutate(Object.fromEntries(new FormData(e.currentTarget)))
+    submit.mutate({ path: endpoint, body: Object.fromEntries(new FormData(e.currentTarget)) })
   }
 
   return (
@@ -87,7 +85,7 @@ function AuthForm({ title, endpoint, fields, switchTo, showDemo }: Props) {
           {submit.isPending ? 'Please wait…' : title}
         </button>
         {showDemo && (
-          <button type="button" disabled={submit.isPending} onClick={() => submit.mutate(DEMO)}
+          <button type="button" disabled={submit.isPending} onClick={() => submit.mutate({ path: 'demo', body: {} })}
             className="mt-3 w-full rounded-md border border-slate-300 py-2.5 font-semibold hover:bg-slate-50 disabled:opacity-60">
             Use demo account
           </button>

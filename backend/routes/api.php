@@ -18,11 +18,12 @@ Route::get('/health', function () {
     return ['status' => 'ok', 'db' => 'connected'];
 });
 
-// 6 attempts per minute per IP, against password guessing.
-Route::middleware('throttle:6,1')->group(function () {
+// Limits are defined in AppServiceProvider (per email and per visitor IP, against password guessing and spam).
+Route::middleware('throttle:auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
 });
+Route::post('/demo', [AuthController::class, 'demo'])->middleware('throttle:demo');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);

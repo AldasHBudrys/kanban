@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Board;
 use App\Models\Card;
 use App\Models\User;
-use Database\Seeders\DemoUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -57,45 +56,78 @@ class AuthApiTest extends TestCase
         $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
     }
 
-    public function test_login_is_rate_limited(): void
+    public function test_login_is_rate_limited_per_email_even_from_faked_ips(): void
     {
         for ($i = 0; $i < 6; $i++) {
-            $this->postJson('/api/login', ['email' => 'ada@example.test', 'password' => 'guess'.$i])->assertUnprocessable();
+            // A new made-up client IP every time: on Render that's the part of X-Forwarded-For the client controls.
+            $this->withHeader('X-Forwarded-For', "10.0.0.$i")
+                ->postJson('/api/login', ['email' => 'ada@example.test', 'password' => 'guess'.$i])->assertUnprocessable();
         }
-        $this->postJson('/api/login', ['email' => 'ada@example.test', 'password' => 'guess7'])->assertTooManyRequests();
+        $this->withHeader('X-Forwarded-For', '10.0.0.99')
+            ->postJson('/api/login', ['email' => 'ADA@example.test', 'password' => 'guess7'])->assertTooManyRequests(); // case doesn't help either
     }
 
-    public function test_demo_seeder_can_run_on_every_deploy_and_the_demo_login_works(): void
+    public function test_login_is_rate_limited_per_visitor_ip_ignoring_the_faked_part(): void
     {
-        $this->seed(DemoUserSeeder::class);
-        $this->seed(DemoUserSeeder::class);
+        for ($i = 0; $i < 30; $i++) {
+            // Different emails and faked first entries, but the same last entry (the IP Render's proxy saw).
+            $this->withHeader('X-Forwarded-For', "10.0.0.$i, 203.0.113.7")
+                ->postJson('/api/login', ['email' => "user$i@example.test", 'password' => 'guess'])->assertUnprocessable();
+        }
+        $this->withHeader('X-Forwarded-For', '10.9.9.9, 203.0.113.7')
+            ->postJson('/api/login', ['email' => 'other@example.test', 'password' => 'guess'])->assertTooManyRequests();
+        $this->withHeader('X-Forwarded-For', '203.0.113.8') // another visitor isn't affected
+            ->postJson('/api/login', ['email' => 'other@example.test', 'password' => 'guess'])->assertUnprocessable();
+    }
 
-        $this->assertSame(1, User::count());
-        $this->assertSame(['Welcome board'], Board::pluck('name')->all()); // sample board created once, not per deploy
-        $this->assertSame(5, Card::count());
+    public function test_demo_gives_every_visitor_their_own_account_with_a_sample_board(): void
+    {
+        $first = $this->postJson('/api/demo')->assertCreated()->assertJsonPath('user.name', 'Demo User');
+        $second = $this->postJson('/api/demo')->assertCreated();
 
-        Board::query()->delete(); // a visitor deleted it: the next deploy brings it back
-        $this->seed(DemoUserSeeder::class);
+        $this->assertNotSame($first->json('user.id'), $second->json('user.id'));
+        $this->assertSame(2, Board::where('name', 'Welcome board')->count());
+        $this->assertSame(12, Card::count()); // 6 sample cards each
+
+        $this->app['auth']->forgetGuards();
+        $board = $this->withToken($first->json('token'))->getJson('/api/boards')->assertOk()->assertJsonCount(1)->json('0');
+        $this->app['auth']->forgetGuards();
+        $this->withToken($second->json('token'))->getJson("/api/boards/{$board['id']}")->assertForbidden(); // can't see each other's
+    }
+
+    public function test_demo_accounts_older_than_a_day_are_deleted_with_their_tokens_and_boards(): void
+    {
+        $this->postJson('/api/demo')->assertCreated();
+        $real = User::factory()->create(['created_at' => now()->subWeek()]);
+        $this->travel(25)->hours();
+
+        $this->postJson('/api/demo')->assertCreated(); // the next demo start cleans up
+
+        $this->assertSame(2, User::count()); // the real user and the new demo one
+        $this->assertTrue($real->exists());
         $this->assertSame(1, Board::count());
-        $this->postJson('/api/login', ['email' => DemoUserSeeder::EMAIL, 'password' => DemoUserSeeder::PASSWORD])->assertOk();
+        $this->assertSame(1, \Laravel\Sanctum\PersonalAccessToken::count());
     }
 
-    public function test_demo_login_brings_back_the_welcome_board_only_when_the_demo_user_has_no_boards(): void
+    public function test_demo_token_expires_with_the_account(): void
     {
-        $this->seed(DemoUserSeeder::class);
-        $demo = ['email' => DemoUserSeeder::EMAIL, 'password' => DemoUserSeeder::PASSWORD];
+        $token = $this->postJson('/api/demo')->json('token');
+        $this->travel(25)->hours();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
+    }
 
-        Board::query()->delete(); // a visitor deleted everything
-        $this->postJson('/api/login', $demo)->assertOk();
-        $this->assertSame(['Welcome board'], Board::pluck('name')->all());
-        $this->assertSame(5, Card::count());
+    public function test_register_refuses_the_demo_email_domain(): void
+    {
+        $this->postJson('/api/register', ['email' => 'demo-mine@Kanban.test'] + self::NEW_USER)
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
+    }
 
-        Board::query()->update(['name' => 'Renamed by a visitor']); // still has a board: left alone, not duplicated
-        $this->postJson('/api/login', $demo)->assertOk();
-        $this->assertSame(['Renamed by a visitor'], Board::pluck('name')->all());
-
-        $other = User::factory()->create(['password' => 'password123']); // other users never get one
-        $this->postJson('/api/login', ['email' => $other->email, 'password' => 'password123'])->assertOk();
-        $this->assertSame(0, $other->boards()->count());
+    public function test_demo_is_rate_limited(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/demo')->assertCreated();
+        }
+        $this->postJson('/api/demo')->assertTooManyRequests();
     }
 }

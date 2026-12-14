@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use Database\Seeders\DemoUserSeeder;
+use App\Support\Demo;
+use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
@@ -20,7 +21,8 @@ class AuthController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
+            // @kanban.test is reserved for demo accounts (they're deleted after a day).
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users', 'not_regex:/@kanban\.test$/i'],
             'password' => ['required', 'confirmed', Password::min(8)],
         ]);
         $user = User::create($data); // the User model's 'hashed' cast hashes the password
@@ -42,11 +44,16 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'These credentials do not match our records.']);
         }
 
-        if ($user->email === DemoUserSeeder::EMAIL) {
-            DemoUserSeeder::welcomeBoard($user); // shared demo account: bring the sample board back if someone deleted everything
-        }
-
         return $this->session($user);
+    }
+
+    /** POST /api/demo: a throwaway account with a sample board, logged in for LIFETIME_HOURS (see App\Support\Demo). */
+    public function demo()
+    {
+        $user = Demo::create();
+        abort_if($user === null, 503, 'The demo is busy right now. Try again later.');
+
+        return response()->json($this->session($user, now()->addHours(Demo::LIFETIME_HOURS)), 201);
     }
 
     /** POST /api/logout: revokes only the token used for this request (other devices stay logged in). */
@@ -63,10 +70,10 @@ class AuthController extends Controller
         return $request->user()->only('id', 'name', 'email');
     }
 
-    private function session(User $user): array
+    private function session(User $user, ?DateTimeInterface $expiresAt = null): array
     {
         return [
-            'token' => $user->createToken('web')->plainTextToken,
+            'token' => $user->createToken('web', ['*'], $expiresAt)->plainTextToken, // null = the default 7 days
             'user' => $user->only('id', 'name', 'email'),
         ];
     }

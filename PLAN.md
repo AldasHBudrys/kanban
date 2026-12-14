@@ -90,7 +90,7 @@ PATCH  /cards/{card}/move       { column_id, before_id }   (before_id = card to 
 
 ## Status (keep updated)
 - [x] 1 Scaffold + deploy — live: https://kanban-puce-xi.vercel.app (API: https://kanban-api-mwub.onrender.com, Neon `production`); push to `main` auto-deploys both, CI green
-- [x] 2 Auth — register/login/logout/me (Sanctum, 7-day tokens, 6/min limit), demo user demo@kanban.test / demo12345 seeded on deploy, /login /register /boards + RequireAuth
+- [x] 2 Auth — register/login/logout/me (Sanctum, 7-day tokens, 6/min limit), demo login (now one throwaway account per visitor, see WANT_TO_FIX #3), /login /register /boards + RequireAuth
 - [x] 3 Boards API — boards/columns/cards tables (DB cascades), BoardPolicy (403 for others' boards), /api/boards list/create/show/rename/delete
 - [x] 4 Columns + cards API — create/rename/delete columns, create/edit/delete cards (new items at last + 1000), GET /boards/{id} nested (eager loaded), ownership via BoardPolicy
 - [x] 5 Board UI — /boards list + create, /boards/:id with inline rename (Enter/Esc/click-away), add/edit/delete columns and cards, saves keep your text on failure, demo Welcome board seeded

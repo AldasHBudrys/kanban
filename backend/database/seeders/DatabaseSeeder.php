@@ -9,9 +9,8 @@ class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
-    // Runs on every deploy (Dockerfile), so every part must be safe to repeat.
+    // Nothing to seed: demo accounts are created on demand (POST /api/demo, App\Support\Demo).
     public function run(): void
     {
-        $this->call(DemoUserSeeder::class);
     }
 }

@@ -57,3 +57,6 @@
 - `.gitattributes` forces LF in the repo — Render builds on Linux, and it no longer depends on each machine's `core.autocrlf`.
 - Demo login recreates the Welcome board only if the demo user has no boards (not a nightly cron, which Render's free tier doesn't run, and not a full reset, which would wipe another visitor's board mid-use).
 - Board reloads pause while a drag is in progress (`enabled: !dragging`, `staleTime: 1000`), and a cancelled or no-op drag asks for a reload — a reload landing mid-drag would otherwise replace the board under the drag and lose the drop.
+- One throwaway demo account per visitor (`POST /api/demo`) instead of a shared one — visitors can't see or vandalise each other's boards. Old ones are pruned on the next demo start (no scheduler on Render free); capped at 1000 live accounts.
+- Rate limits key on the email and on the LAST `X-Forwarded-For` entry (added by Render's proxy), not `$request->ip()` — with every proxy trusted, that reads the client-controlled first entry. Trade-off: via Vercel the per-IP backstop is shared, so it's loose (30/min); the per-email limit (6/min) is the real protection.
+- `AddForm` guards against double submit itself, so every add form (board, column, card) gets it.
