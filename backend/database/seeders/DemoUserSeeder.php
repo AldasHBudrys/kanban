@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * A known account for anyone trying the live demo (credentials are on the login page), with a sample board.
  * Safe on every deploy: the user is updated instead of duplicated, and the board is only created when the demo user has none.
+ * Demo login calls welcomeBoard() too, so a visitor who deleted every board doesn't leave the next one an empty account.
  */
 class DemoUserSeeder extends Seeder
 {
@@ -24,12 +25,18 @@ class DemoUserSeeder extends Seeder
 
     public function run(): void
     {
-        $user = User::updateOrCreate(['email' => self::EMAIL], ['name' => 'Demo User', 'password' => self::PASSWORD]);
-        if ($user->boards()->exists()) {
-            return;
-        }
+        self::welcomeBoard(User::updateOrCreate(['email' => self::EMAIL], ['name' => 'Demo User', 'password' => self::PASSWORD]));
+    }
 
+    /** Give the user the sample board, unless they already have a board. */
+    public static function welcomeBoard(User $user): void
+    {
         DB::transaction(function () use ($user) { // all or nothing: never a half-built board
+            // Lock the user's row so two demo logins at the same moment can't both see "no boards" and both create one.
+            User::whereKey($user->id)->lockForUpdate()->first();
+            if ($user->boards()->exists()) {
+                return;
+            }
             $board = $user->boards()->create(['name' => 'Welcome board']);
             foreach (array_keys(self::WELCOME_BOARD) as $i => $name) {
                 $column = $board->columns()->create(['name' => $name, 'position' => ($i + 1) * 1000]);

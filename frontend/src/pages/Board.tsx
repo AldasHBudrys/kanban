@@ -33,7 +33,6 @@ export default function BoardPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const key = ['board', id]
-  const board = useQuery({ queryKey: key, queryFn: () => api<Board>(`boards/${id}`) })
 
   // One mutation for every create/rename/delete on this page: send it, then reload the board (and the list, for renames).
   const change = useMutation({
@@ -48,6 +47,17 @@ export default function BoardPage() {
   const move = useMutation(cardMoveMutation(queryClient, id!))
   const moveCol = useMutation(columnMoveMutation(queryClient, id!))
   const drag = useBoardDrag(key, (m) => move.mutate(m), (m) => moveCol.mutate(m))
+
+  const board = useQuery({
+    queryKey: key,
+    queryFn: () => api<Board>(`boards/${id}`),
+    // No reloads mid-drag: one landing then would replace the board under the drag and lose the drop. Any reload
+    // asked for meanwhile runs when the drag ends.
+    enabled: !drag.dragging,
+    // A just-dropped move counts as fresh for 1 s, so ending the drag doesn't reload old data before the move is saved
+    // (the move reloads the board itself once the server answers).
+    staleTime: 1000,
+  })
 
   const remove = useMutation({
     mutationFn: () => api(`boards/${id}`, { method: 'DELETE' }),
@@ -129,6 +139,11 @@ function useBoardDrag(key: unknown[], commitCard: (m: CardMove) => void, commitC
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null)
   const before = useRef<Board | null>(null)
   const current = () => queryClient.getQueryData<Board>(key)!
+  // Put the board from drag start back, then reload: a save that finished mid-drag may have changed what the server has.
+  const restore = (board: Board) => {
+    queryClient.setQueryData(key, board)
+    queryClient.invalidateQueries({ queryKey: key })
+  }
 
   // A column only lands between columns, a card only in card lists: each ignores the other's drop targets.
   // keyboardTarget: for Left/Right, dnd-kit guesses the neighbour from screen positions, which misfires in a
@@ -217,12 +232,14 @@ function useBoardDrag(key: unknown[], commitCard: (m: CardMove) => void, commitC
     before.current = null
     setActiveId(null)
     if (!start) return
-    if (!over) return void queryClient.setQueryData(key, start) // dropped outside every drop area
+    if (!over) return restore(start) // dropped outside every drop area
     const board = current()
 
     if (isColumnId(active.id)) {
       const columnId = idNumber(active.id)
-      const after = moveColumn(board, columnId, board.columns.findIndex((c) => c.id === idNumber(over.id)))
+      const toIndex = board.columns.findIndex((c) => isColumnId(over.id) && c.id === idNumber(over.id))
+      if (toIndex < 0) return // not dropped on a column: leave it where it was
+      const after = moveColumn(board, columnId, toIndex)
       if (JSON.stringify(columnMoveHint(start, columnId)) === JSON.stringify(columnMoveHint(after, columnId))) return // didn't move
       return commitColumn({ columnId, before: start, after })
     }
@@ -232,13 +249,13 @@ function useBoardDrag(key: unknown[], commitCard: (m: CardMove) => void, commitC
     const overIndex = column.cards.findIndex((c) => c.id === over.id)
     const after = overIndex < 0 ? board : moveCard(board, cardId, column.id, overIndex) // reorder within the final column
     const same = JSON.stringify(moveHint(start, cardId)) === JSON.stringify(moveHint(after, cardId))
-    if (same) return void queryClient.setQueryData(key, start) // dropped where it started: nothing to save
+    if (same) return restore(start) // dropped where it started: nothing to save
     commitCard({ cardId, before: start, after })
   }
 
   const onDragCancel = () => { // Esc: put everything back
     keyboardTarget.current = null
-    if (before.current) queryClient.setQueryData(key, before.current)
+    if (before.current) restore(before.current)
     before.current = null
     setActiveId(null)
   }
@@ -246,7 +263,7 @@ function useBoardDrag(key: unknown[], commitCard: (m: CardMove) => void, commitC
   const activeColumn = activeId !== null && isColumnId(activeId) ? findColumn(activeId) ?? null : null
   const activeCard = activeId === null || isColumnId(activeId) ? null
     : columnOf(current(), Number(activeId))?.cards.find((c) => c.id === activeId) ?? null
-  return { sensors, collisionDetection, accessibility, activeCard, activeColumn, onDragStart, onDragOver, onDragEnd, onDragCancel }
+  return { sensors, collisionDetection, accessibility, dragging: activeId !== null, activeCard, activeColumn, onDragStart, onDragOver, onDragEnd, onDragCancel }
 }
 
 function ColumnView({ column: c, save }: { column: Column; save: Save }) {

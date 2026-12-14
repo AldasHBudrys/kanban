@@ -79,4 +79,23 @@ class AuthApiTest extends TestCase
         $this->assertSame(1, Board::count());
         $this->postJson('/api/login', ['email' => DemoUserSeeder::EMAIL, 'password' => DemoUserSeeder::PASSWORD])->assertOk();
     }
+
+    public function test_demo_login_brings_back_the_welcome_board_only_when_the_demo_user_has_no_boards(): void
+    {
+        $this->seed(DemoUserSeeder::class);
+        $demo = ['email' => DemoUserSeeder::EMAIL, 'password' => DemoUserSeeder::PASSWORD];
+
+        Board::query()->delete(); // a visitor deleted everything
+        $this->postJson('/api/login', $demo)->assertOk();
+        $this->assertSame(['Welcome board'], Board::pluck('name')->all());
+        $this->assertSame(5, Card::count());
+
+        Board::query()->update(['name' => 'Renamed by a visitor']); // still has a board: left alone, not duplicated
+        $this->postJson('/api/login', $demo)->assertOk();
+        $this->assertSame(['Renamed by a visitor'], Board::pluck('name')->all());
+
+        $other = User::factory()->create(['password' => 'password123']); // other users never get one
+        $this->postJson('/api/login', ['email' => $other->email, 'password' => 'password123'])->assertOk();
+        $this->assertSame(0, $other->boards()->count());
+    }
 }

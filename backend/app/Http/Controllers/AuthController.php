@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use Database\Seeders\DemoUserSeeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
@@ -39,6 +40,10 @@ class AuthController extends Controller
         if (! $user || ! Hash::check($data['password'], $user->password)) {
             // Same message for "no such email" and "wrong password", so it doesn't reveal which emails have accounts.
             throw ValidationException::withMessages(['email' => 'These credentials do not match our records.']);
+        }
+
+        if ($user->email === DemoUserSeeder::EMAIL) {
+            DemoUserSeeder::welcomeBoard($user); // shared demo account: bring the sample board back if someone deleted everything
         }
 
         return $this->session($user);

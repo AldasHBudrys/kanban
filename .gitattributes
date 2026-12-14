@@ -1,0 +1,2 @@
+# Store every text file with LF line endings, whatever the local git settings (Render builds the Docker image on Linux).
+* text=auto eol=lf

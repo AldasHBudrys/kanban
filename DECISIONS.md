@@ -54,3 +54,6 @@
 - Columns and cards share one DndContext (one drag at a time); drag ids are `col-<id>` (column), `list-<id>` (its card list), number (card), and each drag only collides with its own kind of target.
 - A column is dragged by a ⋮⋮ grip button, not its header — the name stays click-to-rename.
 - Optimistic-move mutation options are one shared `optimisticMove()` in board.ts; card and column moves only supply the request.
+- `.gitattributes` forces LF in the repo — Render builds on Linux, and it no longer depends on each machine's `core.autocrlf`.
+- Demo login recreates the Welcome board only if the demo user has no boards (not a nightly cron, which Render's free tier doesn't run, and not a full reset, which would wipe another visitor's board mid-use).
+- Board reloads pause while a drag is in progress (`enabled: !dragging`, `staleTime: 1000`), and a cancelled or no-op drag asks for a reload — a reload landing mid-drag would otherwise replace the board under the drag and lose the drop.
