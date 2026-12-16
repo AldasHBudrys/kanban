@@ -6,7 +6,6 @@ Issues noticed along the way, parked so they don't grow the current feature's sc
 
 | # | Issue | Noticed |
 |---|---|---|
-| 11 | **One odd live drop** (dropped on In progress, saved in To do) seen with the Chrome extension, not reproduced with scripted drags. Re-try by hand on the live site during step 8. | External review |
 
 ## Nice to have (not needed now)
 
@@ -31,4 +30,5 @@ Issues noticed along the way, parked so they don't grow the current feature's sc
 | 8 | No limits on created data | 120 requests/min per user; 50 boards per user, 30 columns and 500 cards per board (422 with a reason the page shows); expired tokens deleted on each login | Batch 3 |
 | 9 | Small hardening | Security headers in `vercel.json`, `expose_php=Off` in the Docker image, emails lowercased (+ migration), card move requires `before_id` | Batch 3 |
 | 10 | Phone drag didn't work reliably | `TouchSensor`: hold 200 ms, then drag; swiping still scrolls and a tap still opens the editor. Edge scrolling slowed to about one column a second | Step 8 |
+| 11 | One odd live drop landed back in To do | Explained, no change: it happens only when the mouse jumps once and releases at once, as automation does. 9 of 9 drags with two or more mouse moves landed and saved correctly on live | Step 8 |
 | 12 | A card or column dragged for over a second jumped back until the save finished (mouse too) | The board reloaded at the drop, before the move was saved. It no longer reloads by itself while anything is saving | Step 8 |
