@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import AddForm from '../components/AddForm'
-import { api, type Board } from '../api'
+import { api, refusal, type Board } from '../api'
 
 /** /boards: my boards as tiles + a "new board" form that opens the new board straight away. */
 export default function Boards() {
@@ -24,7 +24,7 @@ export default function Boards() {
       <div className="mt-4 max-w-sm">
         <AddForm label="New board name" placeholder="New board name" maxLength={100} disabled={create.isPending}
           onAdd={(name) => create.mutateAsync(name).then(() => true, () => false)} />
-        {create.isError && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">Couldn't create the board. Try again.</p>}
+        {create.isError && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{refusal(create.error) ?? "Couldn't create the board. Try again."}</p>}
       </div>
 
       {boards.isPending && <p className="mt-6 text-slate-600">Loading…</p>}

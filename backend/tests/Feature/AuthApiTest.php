@@ -130,4 +130,33 @@ class AuthApiTest extends TestCase
         }
         $this->postJson('/api/demo')->assertTooManyRequests();
     }
+
+    public function test_email_capitals_do_not_matter(): void
+    {
+        $this->postJson('/api/register', ['email' => 'Ada@Example.test'] + self::NEW_USER)->assertCreated()->assertJsonPath('user.email', 'ada@example.test');
+        $this->postJson('/api/register', ['email' => 'ADA@example.test'] + self::NEW_USER)->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->postJson('/api/login', ['email' => 'aDa@example.test', 'password' => 'secret123'])->assertOk();
+        $this->postJson('/api/login', ['email' => ['not text'], 'password' => 'x'])->assertUnprocessable();
+    }
+
+    public function test_migration_lowercases_old_emails_but_leaves_clashing_ones(): void
+    {
+        foreach (['Old@example.test', 'Twin@example.test', 'twin@example.test'] as $email) {
+            User::factory()->create(['email' => $email]);
+        }
+        (require database_path('migrations/2026_12_16_000000_lowercase_user_emails.php'))->up();
+        $this->assertSame(['old@example.test', 'Twin@example.test', 'twin@example.test'], User::orderBy('id')->pluck('email')->all());
+    }
+
+    public function test_logging_in_deletes_expired_tokens_only(): void
+    {
+        $user = User::factory()->create(['password' => 'secret123']);
+        $user->createToken('expired');
+        $this->travel(6)->days();
+        $user->createToken('still valid');
+        $this->travel(2)->days();
+
+        $this->postJson('/api/login', ['email' => $user->email, 'password' => 'secret123'])->assertOk();
+        $this->assertSame(['still valid', 'web'], $user->tokens()->orderBy('id')->pluck('name')->all());
+    }
 }

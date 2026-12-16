@@ -6,10 +6,6 @@ Issues noticed along the way, parked so they don't grow the current feature's sc
 
 | # | Issue | Noticed |
 |---|---|---|
-| 6 | **Failed rename loses the typed text**: `InlineEdit` closes before the save answers. Fix: `onSave` returns `Promise<boolean>` (like AddForm); stay open with the text on failure. ~30 min | External review |
-| 7 | **Two quick drags can flicker / roll back each other**: the first move's reload or rollback overwrites the second, still-pending move on screen. Fix: give moves a `mutationKey`; reload only when it's the last pending move; on failure with others pending, reload from the server instead of restoring the snapshot. + a Vitest case. ~45 min | External review |
-| 8 | **No limits on created data**: no rate limit on logged-in routes, no per-user caps, expired tokens never deleted (no scheduler on Render free). Fix: `throttle:120,1` on the auth group; caps (e.g. 50 boards/user, 30 columns/board, 500 cards/board → 422); delete expired tokens on login. ~1 h | External review |
-| 9 | **Small hardening**: (a) security headers in `vercel.json` (CSP `default-src 'self'`, `frame-ancestors 'none'`, `nosniff`, Referrer-Policy); (b) `expose_php=Off` in the Docker image; (c) lowercase emails on register/login; (d) card move requires `before_id` (`present`) like column move. ~1 h | External review |
 | 10 | **Phone drag probably broken**: `touch-manipulation` + `PointerSensor` lets the browser treat a touch-drag as scrolling. Fix: `TouchSensor` with a ~200 ms press delay (scrolling still works) and mouse via `MouseSensor`; check in phone emulation. Belongs to step 8. ~45 min | External review |
 | 11 | **One odd live drop** (dropped on In progress, saved in To do) seen with the Chrome extension, not reproduced with scripted drags. Re-try by hand on the live site during step 8. | External review |
 
@@ -22,3 +18,7 @@ Issues noticed along the way, parked so they don't grow the current feature's sc
 | 3 | Shared demo account got vandalised | `POST /api/demo` gives each visitor a throwaway account (`App\Support\Demo`), pruned after 24 h with its tokens; shared account removed by migration | Batch 1 |
 | 4 | Login rate limit was bypassable (confirmed on live: spoofed `X-Forwarded-For` never hit 429) | Limit per email (6/min) + per last `X-Forwarded-For` entry (30/min), which the client can't fake | Batch 1 |
 | 5 | Double Enter created duplicates | `AddForm` ignores submits while a save is pending | Batch 1 |
+| 6 | Failed rename lost the typed text | `InlineEdit` closes only once `onSave` gives true; on failure it stays open with your text | Batch 2 |
+| 7 | Two quick drags could flicker / roll back each other | Moves are sent one at a time (mutation `scope`); only the last save to finish reloads the board (`reloadBoard`) | Batch 2 |
+| 8 | No limits on created data | 120 requests/min per user; 50 boards per user, 30 columns and 500 cards per board (422 with a reason the page shows); expired tokens deleted on each login | Batch 3 |
+| 9 | Small hardening | Security headers in `vercel.json`, `expose_php=Off` in the Docker image, emails lowercased (+ migration), card move requires `before_id` | Batch 3 |

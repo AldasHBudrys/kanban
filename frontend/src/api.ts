@@ -12,6 +12,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The server's reason when it refused the input (e.g. "A board can have at most 30 columns."), or undefined. */
+export const refusal = (error: unknown) => (error instanceof ApiError ? Object.values(error.errors)[0]?.[0] : undefined)
+
 /**
  * Call /api/{path} and parse JSON. Sends the login token when there is one.
  * Throws ApiError on non-2xx so TanStack Query shows the error state.

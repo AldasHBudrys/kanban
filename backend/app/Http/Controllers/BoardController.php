@@ -22,6 +22,7 @@ class BoardController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $this->checkLimit($request->user()->boards()->count(), 50, 'name', 'You can have at most 50 boards. Delete one first.');
 
         return response()->json($request->user()->boards()->create($data), 201);
     }

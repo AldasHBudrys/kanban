@@ -111,6 +111,7 @@ class CardMoveApiTest extends TestCase
         $this->move($a, $this->done, $b)->assertUnprocessable()->assertJsonValidationErrors('before_id'); // not in Done
         $this->patchJson("/api/cards/{$a->id}/move", ['column_id' => $this->todo->id, 'before_id' => 999999])->assertUnprocessable();
         $this->patchJson("/api/cards/{$a->id}/move", [])->assertUnprocessable()->assertJsonValidationErrors('column_id');
+        $this->patchJson("/api/cards/{$a->id}/move", ['column_id' => $this->todo->id])->assertUnprocessable()->assertJsonValidationErrors('before_id'); // must be sent
         $this->assertSame(1000, $a->fresh()->position);
     }
 

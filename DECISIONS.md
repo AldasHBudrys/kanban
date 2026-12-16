@@ -60,3 +60,9 @@
 - One throwaway demo account per visitor (`POST /api/demo`) instead of a shared one — visitors can't see or vandalise each other's boards. Old ones are pruned on the next demo start (no scheduler on Render free); capped at 1000 live accounts.
 - Rate limits key on the email and on the LAST `X-Forwarded-For` entry (added by Render's proxy), not `$request->ip()` — with every proxy trusted, that reads the client-controlled first entry. Trade-off: via Vercel the per-IP backstop is shared, so it's loose (30/min); the per-email limit (6/min) is the real protection.
 - `AddForm` guards against double submit itself, so every add form (board, column, card) gets it.
+- Saves on a board share a `mutationKey`, and only the last one to finish reloads it (`reloadBoard`) — an earlier reload would show old data over a move still being saved. Moves also share a `scope`, so they're sent one at a time, in the order you made them.
+- `InlineEdit` waits for the save before closing (like the card editor), so a failed rename never loses what you typed.
+- Storage caps (50 boards, 30 columns, 500 cards) are checked in the controllers and answer 422 like any refused input, so the page can show the reason.
+- Expired tokens are deleted at each login with a plain query — no scheduler on Render free, and Sanctum's prune command isn't registered for web requests.
+- Emails are lowercased in AuthController on register and login, so capitals never matter; a migration converts existing ones.
+- CSP is `default-src 'self'`: everything the page loads comes from our own domain. Adding an outside font, image or script means extending it in `vercel.json`.

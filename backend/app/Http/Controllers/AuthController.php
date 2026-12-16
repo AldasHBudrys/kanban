@@ -7,8 +7,10 @@ use App\Support\Demo;
 use DateTimeInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Token auth with Sanctum: register/login return a plain-text token once; the DB only stores its hash.
@@ -19,6 +21,7 @@ class AuthController extends Controller
     /** POST /api/register */
     public function register(Request $request)
     {
+        $this->lowercaseEmail($request);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
             // @kanban.test is reserved for demo accounts (they're deleted after a day).
@@ -33,6 +36,7 @@ class AuthController extends Controller
     /** POST /api/login */
     public function login(Request $request)
     {
+        $this->lowercaseEmail($request);
         $data = $request->validate([
             'email' => ['required', 'string', 'email'],
             'password' => ['required', 'string'],
@@ -70,8 +74,21 @@ class AuthController extends Controller
         return $request->user()->only('id', 'name', 'email');
     }
 
+    /** Ada@x.com and ada@x.com are the same person: emails are stored and looked up in lowercase. */
+    private function lowercaseEmail(Request $request): void
+    {
+        if (is_string($request->input('email'))) { // anything else is left for validation to refuse
+            $request->merge(['email' => Str::lower($request->input('email'))]);
+        }
+    }
+
     private function session(User $user, ?DateTimeInterface $expiresAt = null): array
     {
+        // Delete everyone's expired tokens here, since Render's free tier runs no scheduler. (Sanctum's own prune command
+        // can't be called from a web request: it's only registered on the command line.)
+        PersonalAccessToken::where('expires_at', '<', now())
+            ->orWhere('created_at', '<', now()->subMinutes(config('sanctum.expiration')))->delete();
+
         return [
             'token' => $user->createToken('web', ['*'], $expiresAt)->plainTextToken, // null = the default 7 days
             'user' => $user->only('id', 'name', 'email'),

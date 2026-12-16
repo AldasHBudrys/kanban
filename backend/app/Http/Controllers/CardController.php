@@ -24,6 +24,8 @@ class CardController extends Controller
             'title' => ['required', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:10000'],
         ]);
+        $onBoard = Card::whereIn('column_id', Column::where('board_id', $column->board_id)->select('id'))->count();
+        $this->checkLimit($onBoard, 500, 'title', 'A board can have at most 500 cards. Delete one first.');
 
         $card = $column->cards()->create($data + ['position' => $column->cards()->max('position') + 1000]);
 
@@ -67,7 +69,8 @@ class CardController extends Controller
             // exists(...)->where(...) does two checks in one: the column is on this card's board,
             'column_id' => ['required', 'integer', Rule::exists('columns', 'id')->where('board_id', $board->id)],
             // and before_id is a card in that column (and not the card being moved).
-            'before_id' => ['nullable', 'integer', Rule::notIn([$card->id]),
+            // present = the key must be sent (null is allowed), so leaving it out is a mistake, not "move to the bottom".
+            'before_id' => ['present', 'nullable', 'integer', Rule::notIn([$card->id]),
                 Rule::exists('cards', 'id')->where('column_id', $request->integer('column_id'))],
         ]);
         $columnId = (int) $data['column_id'];

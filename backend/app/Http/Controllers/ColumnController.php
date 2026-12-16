@@ -21,6 +21,7 @@ class ColumnController extends Controller
     {
         Gate::authorize('update', $board);
         $data = $request->validate(['name' => ['required', 'string', 'max:100']]);
+        $this->checkLimit($board->columns()->count(), 30, 'name', 'A board can have at most 30 columns. Delete one first.');
 
         $column = $board->columns()->create($data + ['position' => $board->columns()->max('position') + 1000]);
 

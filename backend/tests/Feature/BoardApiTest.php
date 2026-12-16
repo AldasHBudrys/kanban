@@ -101,4 +101,25 @@ class BoardApiTest extends TestCase
         $this->getJson('/api/boards/abc')->assertNotFound();
         $this->getJson('/api/boards/99999999999999999999')->assertNotFound(); // bigger than bigint
     }
+
+    public function test_a_user_can_have_at_most_50_boards(): void
+    {
+        $me = User::factory()->create();
+        $me->boards()->insert(array_fill(0, 49, ['user_id' => $me->id, 'name' => 'B']));
+        Board::factory()->create(); // someone else's doesn't count
+
+        Sanctum::actingAs($me);
+        $this->postJson('/api/boards', ['name' => 'Number 50'])->assertCreated();
+        $this->postJson('/api/boards', ['name' => 'Number 51'])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->assertSame(50, $me->boards()->count());
+    }
+
+    public function test_logged_in_requests_are_limited_per_user(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+        $this->getJson('/api/me')->assertOk()->assertHeader('X-RateLimit-Limit', 120)->assertHeader('X-RateLimit-Remaining', 119);
+
+        Sanctum::actingAs(User::factory()->create()); // another user has their own count
+        $this->getJson('/api/me')->assertHeader('X-RateLimit-Remaining', 119);
+    }
 }

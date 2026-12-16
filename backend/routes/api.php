@@ -25,7 +25,8 @@ Route::middleware('throttle:auth')->group(function () {
 });
 Route::post('/demo', [AuthController::class, 'demo'])->middleware('throttle:demo');
 
-Route::middleware('auth:sanctum')->group(function () {
+// 120 requests a minute per logged-in user: far above normal use, stops a runaway script.
+Route::middleware(['auth:sanctum', 'throttle:120,1'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::apiResource('boards', BoardController::class);

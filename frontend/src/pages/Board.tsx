@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import AddForm from '../components/AddForm'
 import InlineEdit from '../components/InlineEdit'
-import { api, ApiError, type Board, type Card, type Column } from '../api'
+import { api, ApiError, refusal, type Board, type Card, type Column } from '../api'
 import { cardMoveMutation, columnMoveHint, columnMoveMutation, columnOf, moveCard, moveColumn, moveHint, reloadBoard, type CardMove, type ColumnMove } from '../board'
 
 type Change = { path: string; method: 'POST' | 'PATCH' | 'DELETE'; body?: unknown }
@@ -97,7 +97,7 @@ export default function BoardPage() {
         </button>
       </div>
       {(change.isError || remove.isError || move.isError || moveCol.isError) && (
-        <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">Couldn't save that change. Try again.</p>
+        <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{refusal(change.error) ?? "Couldn't save that change. Try again."}</p>
       )}
 
       {/* measuring Always: re-measure columns during a drag, since the row scrolls sideways and cards move between lists */}

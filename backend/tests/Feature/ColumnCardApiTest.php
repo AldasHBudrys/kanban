@@ -139,4 +139,26 @@ class ColumnCardApiTest extends TestCase
         $this->patchJson('/api/cards/999999', ['title' => 'X'])->assertNotFound();
         $this->postJson('/api/columns/99999999999999999999/cards', ['title' => 'X'])->assertNotFound();
     }
+
+    public function test_a_board_can_have_at_most_30_columns(): void
+    {
+        Sanctum::actingAs($this->board->user);
+        Column::insert(array_fill(0, 29, ['board_id' => $this->board->id, 'name' => 'C', 'position' => 1000]));
+
+        $this->postJson("/api/boards/{$this->board->id}/columns", ['name' => 'Number 30'])->assertCreated();
+        $this->postJson("/api/boards/{$this->board->id}/columns", ['name' => 'Number 31'])->assertUnprocessable()->assertJsonValidationErrors('name');
+    }
+
+    public function test_a_board_can_have_at_most_500_cards_across_its_columns(): void
+    {
+        Sanctum::actingAs($this->board->user);
+        [$a, $b] = [$this->column(), $this->column(2000)];
+        Card::insert(array_fill(0, 499, ['column_id' => $a->id, 'title' => 'X', 'position' => 1000]));
+
+        $this->postJson("/api/columns/{$b->id}/cards", ['title' => 'Number 500'])->assertCreated();
+        $this->postJson("/api/columns/{$b->id}/cards", ['title' => 'Number 501'])->assertUnprocessable()->assertJsonValidationErrors('title');
+
+        $other = Board::factory()->for($this->board->user)->create()->columns()->create(['name' => 'Todo', 'position' => 1000]);
+        $this->postJson("/api/columns/{$other->id}/cards", ['title' => 'Other board'])->assertCreated(); // counted per board
+    }
 }
