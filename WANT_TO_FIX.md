@@ -6,8 +6,16 @@ Issues noticed along the way, parked so they don't grow the current feature's sc
 
 | # | Issue | Noticed |
 |---|---|---|
-| 10 | **Phone drag probably broken**: `touch-manipulation` + `PointerSensor` lets the browser treat a touch-drag as scrolling. Fix: `TouchSensor` with a ~200 ms press delay (scrolling still works) and mouse via `MouseSensor`; check in phone emulation. Belongs to step 8. ~45 min | External review |
 | 11 | **One odd live drop** (dropped on In progress, saved in To do) seen with the Chrome extension, not reproduced with scripted drags. Re-try by hand on the live site during step 8. | External review |
+
+## Nice to have (not needed now)
+
+| Idea | Why |
+|---|---|
+| Tell visitors the server is waking up when a request takes over ~5 s ("This can take up to a minute") | Render's free tier sleeps, so the first visitor only sees "Please wait…" |
+| 16px text in inputs on phones | iPhones zoom the page in when you tap an input with smaller text (the card editor uses 14px) |
+| Browser tests for dragging (e.g. Playwright, a new dependency) | Issue 12 was only visible in a real browser; unit tests can't catch it |
+| Build the Docker image in CI | A broken Dockerfile currently only shows up when Render deploys |
 
 ## Fixed
 
@@ -22,3 +30,5 @@ Issues noticed along the way, parked so they don't grow the current feature's sc
 | 7 | Two quick drags could flicker / roll back each other | Moves are sent one at a time (mutation `scope`); only the last save to finish reloads the board (`reloadBoard`) | Batch 2 |
 | 8 | No limits on created data | 120 requests/min per user; 50 boards per user, 30 columns and 500 cards per board (422 with a reason the page shows); expired tokens deleted on each login | Batch 3 |
 | 9 | Small hardening | Security headers in `vercel.json`, `expose_php=Off` in the Docker image, emails lowercased (+ migration), card move requires `before_id` | Batch 3 |
+| 10 | Phone drag didn't work reliably | `TouchSensor`: hold 200 ms, then drag; swiping still scrolls and a tap still opens the editor. Edge scrolling slowed to about one column a second | Step 8 |
+| 12 | A card or column dragged for over a second jumped back until the save finished (mouse too) | The board reloaded at the drop, before the move was saved. It no longer reloads by itself while anything is saving | Step 8 |

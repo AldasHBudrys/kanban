@@ -66,3 +66,6 @@
 - Expired tokens are deleted at each login with a plain query — no scheduler on Render free, and Sanctum's prune command isn't registered for web requests.
 - Emails are lowercased in AuthController on register and login, so capitals never matter; a migration converts existing ones.
 - CSP is `default-src 'self'`: everything the page loads comes from our own domain. Adding an outside font, image or script means extending it in `vercel.json`.
+- Separate `MouseSensor` (move 5px) and `TouchSensor` (hold 200 ms) instead of one `PointerSensor` — on a phone the same finger movement also scrolls, so holding is what tells the two apart.
+- While anything on a board is saving, its query's `staleTime` is Infinity — the screen is newer than the server, so reloads wait for the last save.
+- Save errors are a message fixed to the bottom of the screen, set per save — visible on a scrolled board, and a failed move is reported even if a later one succeeds.

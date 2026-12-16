@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import AddForm from '../components/AddForm'
+import Skeleton from '../components/Skeleton'
 import { api, refusal, type Board } from '../api'
 
 /** /boards: my boards as tiles + a "new board" form that opens the new board straight away. */
@@ -27,7 +28,13 @@ export default function Boards() {
         {create.isError && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{refusal(create.error) ?? "Couldn't create the board. Try again."}</p>}
       </div>
 
-      {boards.isPending && <p className="mt-6 text-slate-600">Loading…</p>}
+      {boards.isPending && (
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <p role="status" className="sr-only">Loading…</p>
+          <Skeleton className="h-14" />
+          <Skeleton className="h-14" />
+        </div>
+      )}
       {boards.isError && <p role="alert" className="mt-6 font-semibold text-red-700">Couldn't load your boards. Refresh to try again.</p>}
       {boards.data?.length === 0 && <p className="mt-6 text-slate-600">No boards yet. Create your first one above.</p>}
 

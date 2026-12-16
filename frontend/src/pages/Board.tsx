@@ -1,5 +1,5 @@
 import {
-  closestCenter, closestCorners, DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, PointerSensor, useDroppable, useSensor, useSensors,
+  closestCenter, closestCorners, DndContext, DragOverlay, KeyboardSensor, MeasuringStrategy, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors,
   type Announcements, type CollisionDetection, type DragEndEvent, type DragOverEvent, type DragStartEvent, type KeyboardCoordinateGetter, type UniqueIdentifier,
 } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import AddForm from '../components/AddForm'
 import InlineEdit from '../components/InlineEdit'
+import Skeleton from '../components/Skeleton'
 import { api, ApiError, refusal, type Board, type Card, type Column } from '../api'
 import { cardMoveMutation, columnMoveHint, columnMoveMutation, columnOf, moveCard, moveColumn, moveHint, reloadBoard, type CardMove, type ColumnMove } from '../board'
 
@@ -43,11 +44,20 @@ export default function BoardPage() {
       queryClient.invalidateQueries({ queryKey: ['boards'] })
     },
   })
-  const save: Save = (c) => change.mutateAsync(c).then(() => true, () => false)
+  // The message stays until it's dismissed or the next save starts. Set per save (not from change.isError, which only
+  // knows the latest one), so a failed move is still reported when a later one succeeds.
+  const [error, setError] = useState<string | null>(null)
+  const failed = (message = "Couldn't save that change. Try again.") => setError(message)
+  const save: Save = (c) => {
+    setError(null)
+    return change.mutateAsync(c).then(() => true, (e) => { failed(refusal(e)); return false })
+  }
 
   const move = useMutation(cardMoveMutation(queryClient, id!))
   const moveCol = useMutation(columnMoveMutation(queryClient, id!))
-  const drag = useBoardDrag(key, (m) => move.mutate(m), (m) => moveCol.mutate(m))
+  const drag = useBoardDrag(key,
+    (m) => { setError(null); move.mutateAsync(m).catch(() => failed()) },
+    (m) => { setError(null); moveCol.mutateAsync(m).catch(() => failed()) })
 
   const board = useQuery({
     queryKey: key,
@@ -55,9 +65,9 @@ export default function BoardPage() {
     // No reloads mid-drag: one landing then would replace the board under the drag and lose the drop. Any reload
     // asked for meanwhile runs when the drag ends.
     enabled: !drag.dragging,
-    // A just-dropped move counts as fresh for 1 s, so ending the drag doesn't reload old data before the move is saved
-    // (the move reloads the board itself once the server answers).
-    staleTime: 1000,
+    // While something is saving, what's on screen is newer than the server's copy, so don't reload by yourself (after a
+    // drag, or when the window gets focus). The last save to finish reloads the board (reloadBoard).
+    staleTime: () => (queryClient.isMutating({ mutationKey: key }) > 0 ? Infinity : 0),
   })
 
   const remove = useMutation({
@@ -67,9 +77,20 @@ export default function BoardPage() {
       queryClient.invalidateQueries({ queryKey: ['boards'] })
       navigate('/boards', { replace: true })
     },
+    onError: () => failed(),
   })
 
-  if (board.isPending) return <main className="px-4 py-8 text-slate-600">Loading…</main>
+  if (board.isPending) {
+    return (
+      <main className="px-4 py-6">
+        <p role="status" className="sr-only">Loading…</p>
+        <Skeleton className="h-8 w-48" />
+        <div className="mt-5 flex items-start gap-3 overflow-hidden">
+          {['h-48', 'h-36', 'h-40'].map((height) => <Skeleton key={height} className={`w-72 shrink-0 ${height}`} />)}
+        </div>
+      </main>
+    )
+  }
   if (board.isError) {
     const missing = board.error instanceof ApiError && [403, 404].includes(board.error.status) // someone else's board looks the same as no board
     return (
@@ -96,13 +117,18 @@ export default function BoardPage() {
           Delete board
         </button>
       </div>
-      {(change.isError || remove.isError || move.isError || moveCol.isError) && (
-        <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{refusal(change.error) ?? "Couldn't save that change. Try again."}</p>
+      {error && ( // fixed to the screen: on a long board the top of the page may be scrolled away
+        <div role="alert" className="fixed inset-x-4 bottom-4 z-10 mx-auto flex max-w-md items-start gap-3 rounded-md bg-red-700 px-4 py-3 text-sm font-semibold text-white shadow-lg">
+          <p className="flex-1">{error}</p>
+          <button onClick={() => setError(null)} aria-label="Dismiss message" className="rounded px-1 hover:bg-red-800">✕</button>
+        </div>
       )}
+      {b.columns.length === 0 && <p className="mt-5 text-slate-600">No columns yet. Add your first one below, for example "To do".</p>}
 
       {/* measuring Always: re-measure columns during a drag, since the row scrolls sideways and cards move between lists */}
       <DndContext sensors={drag.sensors} collisionDetection={drag.collisionDetection} accessibility={drag.accessibility}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        autoScroll={{ acceleration: 2 }} // about one column a second; the default (10) flies past whole columns on a phone
         onDragStart={drag.onDragStart} onDragOver={drag.onDragOver} onDragEnd={drag.onDragEnd} onDragCancel={drag.onDragCancel}>
         {/* Columns sit in a row that scrolls sideways when they don't fit; the page itself never scrolls sideways. */}
         <div className="mt-5 flex items-start gap-3 overflow-x-auto pb-4">
@@ -177,7 +203,9 @@ function useBoardDrag(key: unknown[], commitCard: (m: CardMove) => void, commitC
     return isColumnId(active) ? { x: rect.left, y: rect.top } : { x: rect.left, y: rect.bottom }
   }
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), // a plain click still opens the editor
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }), // a plain click still opens the editor
+    // On a phone: hold, then drag. Moving right away (more than 8px) scrolls the page as usual; a quick tap opens the editor.
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
     // Space picks up / drops, Esc cancels. Enter is left alone because it opens the card editor.
     useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates, keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] } }),
   )
@@ -239,9 +267,10 @@ function useBoardDrag(key: unknown[], commitCard: (m: CardMove) => void, commitC
     if (isColumnId(active.id)) {
       const columnId = idNumber(active.id)
       const toIndex = board.columns.findIndex((c) => isColumnId(over.id) && c.id === idNumber(over.id))
-      if (toIndex < 0) return // not dropped on a column: leave it where it was
+      if (toIndex < 0) return restore(start) // not dropped on a column: leave it where it was
       const after = moveColumn(board, columnId, toIndex)
-      if (JSON.stringify(columnMoveHint(start, columnId)) === JSON.stringify(columnMoveHint(after, columnId))) return // didn't move
+      if (JSON.stringify(columnMoveHint(start, columnId)) === JSON.stringify(columnMoveHint(after, columnId))) return restore(start) // didn't move
+      queryClient.setQueryData(key, after) // now, not a moment later: a reload asked for mid-drag would start as the drag ends
       return commitColumn({ columnId, before: start, after })
     }
 
@@ -251,6 +280,7 @@ function useBoardDrag(key: unknown[], commitCard: (m: CardMove) => void, commitC
     const after = overIndex < 0 ? board : moveCard(board, cardId, column.id, overIndex) // reorder within the final column
     const same = JSON.stringify(moveHint(start, cardId)) === JSON.stringify(moveHint(after, cardId))
     if (same) return restore(start) // dropped where it started: nothing to save
+    queryClient.setQueryData(key, after) // same reason as for columns above
     commitCard({ cardId, before: start, after })
   }
 
@@ -280,7 +310,7 @@ function ColumnView({ column: c, save }: { column: Column; save: Save }) {
       className={`relative w-72 shrink-0 rounded-lg bg-slate-200/70 p-2 ${isDragging ? 'opacity-40' : ''}`}>
       <div className="mb-2 flex items-start gap-1">
         <button ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Move column ${c.name}`} title="Drag to move column"
-          className="cursor-grab touch-manipulation rounded px-1 text-slate-500 hover:bg-slate-300">⋮⋮</button>
+          className="cursor-grab touch-manipulation select-none rounded px-1 text-slate-500 hover:bg-slate-300">⋮⋮</button>
         <h2 className="min-w-0 flex-1 font-semibold">
           <InlineEdit value={c.name} label={`Rename column ${c.name}`} maxLength={100}
             onSave={(name) => save({ path: `columns/${c.id}`, method: 'PATCH', body: { name } })} />
@@ -336,7 +366,8 @@ function CardView({ card, save }: { card: Card; save: Save }) {
       <li ref={setNodeRef} style={style} className={isDragging ? 'opacity-40' : ''}>
         <button ref={(el) => { opener.current = el; setActivatorNodeRef(el) }} {...attributes} {...listeners}
           onClick={() => setEditing(true)} aria-label={`Edit card ${card.title}`}
-          className="block w-full touch-manipulation rounded-md text-left hover:ring-2 hover:ring-blue-300">
+          // select-none, no callout: holding a card to drag it must not select its text or open the phone's long-press menu
+          className="block w-full touch-manipulation select-none rounded-md [-webkit-touch-callout:none] text-left hover:ring-2 hover:ring-blue-300">
           <CardFace card={card} />
         </button>
       </li>
