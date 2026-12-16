@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import { api, type Board, type Card, type Column } from './api'
 
 /** What the server needs for a move: the card's column and the card directly below it (null = bottom). */
@@ -52,19 +52,33 @@ export function columnMoveHint(board: Board, columnId: number): { before_id: num
 }
 
 /**
+ * Reload the board, unless another save on it is still running: the server doesn't have that one yet, so its old data
+ * would undo it on screen. The last save to finish does the reload. Every save on a board has mutationKey = the board's
+ * query key, which is how they're counted. `finishing` is 1 when called from a save's own onSettled (it still counts itself).
+ */
+export function reloadBoard(queryClient: QueryClient, key: QueryKey, finishing: 0 | 1 = 0) {
+  if (queryClient.isMutating({ mutationKey: key }) === finishing) return queryClient.invalidateQueries({ queryKey: key })
+}
+
+/**
  * Mutation options for an optimistic move (per PLAN.md). `before` is the board when the drag started, `after` the
  * board with the item dropped. Plain options (no React), so the rollback can be unit-tested.
  */
 function optimisticMove<M extends { before: Board; after: Board }>(queryClient: QueryClient, boardId: string, send: (move: M) => Promise<unknown>) {
   const key = ['board', boardId]
   return {
+    mutationKey: key,
+    scope: { id: key.join() }, // moves on one board are sent one at a time, so the server gets them in the order you made them
     mutationFn: send,
     onMutate: async ({ after }: M) => {
       await queryClient.cancelQueries({ queryKey: key }) // a refetch still in flight must not overwrite the new order
       queryClient.setQueryData(key, after) // screen updates now, before the server answers
     },
-    onError: (_error: unknown, { before }: M) => queryClient.setQueryData(key, before), // roll back
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }), // reload either way (a rebalance moves other items' numbers)
+    onError: (_error: unknown, { before }: M) => {
+      // Roll back, unless another save is running: `before` doesn't have that one. The reload after it puts this item back.
+      if (queryClient.isMutating({ mutationKey: key }) === 1) queryClient.setQueryData(key, before)
+    },
+    onSettled: () => reloadBoard(queryClient, key, 1), // reload either way (a rebalance moves other items' numbers)
   }
 }
 

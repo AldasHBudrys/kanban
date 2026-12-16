@@ -96,3 +96,51 @@ describe('columnMoveMutation', () => {
     }
   })
 })
+
+describe('two quick moves', () => {
+  // Two drags where the second is dropped before the first is saved. Each request waits until the test answers it.
+  const start = async () => {
+    const answers: ((status: number) => void)[] = []
+    const fetch = vi.fn((_url: string) => new Promise<Response>((resolve) => {
+      answers.push((status) => resolve(new Response(status === 200 ? '{}' : null, { status })))
+    }))
+    vi.stubGlobal('fetch', fetch)
+    const client = new QueryClient()
+    client.setQueryData(['board', '7'], board)
+    const reload = vi.spyOn(client, 'invalidateQueries')
+    const afterCard = moveCard(board, 1, 20, 0)
+    const afterBoth = moveColumn(afterCard, 30, 0)
+    const first = new MutationObserver(client, cardMoveMutation(client, '7')).mutate({ cardId: 1, before: board, after: afterCard }).catch(() => {})
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    const second = new MutationObserver(client, columnMoveMutation(client, '7')).mutate({ columnId: 30, before: afterCard, after: afterBoth }).catch(() => {})
+    const cached = () => client.getQueryData<Board>(['board', '7'])!
+    await vi.waitFor(() => expect(cached()).toEqual(afterBoth)) // shown right away, though not sent yet
+    return { answers, fetch, reload, afterCard, afterBoth, first, second, cached }
+  }
+
+  it.each([200, 500])('first answers %i: the second stays on screen, is sent after it, and only then the board reloads', async (status) => {
+    const { answers, fetch, reload, afterBoth, first, second, cached } = await start()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    answers[0](status)
+    await first
+    expect(cached()).toEqual(afterBoth)
+    expect(reload).not.toHaveBeenCalled()
+
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    expect(fetch.mock.calls[1][0]).toBe('/api/columns/30/move')
+    answers[1](200)
+    await second
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('second fails: only the second is rolled back', async () => {
+    const { answers, fetch, reload, afterCard, first, second, cached } = await start()
+    answers[0](200)
+    await first
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    answers[1](500)
+    await second
+    expect(cached()).toEqual(afterCard)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+})

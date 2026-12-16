@@ -10,7 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import AddForm from '../components/AddForm'
 import InlineEdit from '../components/InlineEdit'
 import { api, ApiError, type Board, type Card, type Column } from '../api'
-import { cardMoveMutation, columnMoveHint, columnMoveMutation, columnOf, moveCard, moveColumn, moveHint, type CardMove, type ColumnMove } from '../board'
+import { cardMoveMutation, columnMoveHint, columnMoveMutation, columnOf, moveCard, moveColumn, moveHint, reloadBoard, type CardMove, type ColumnMove } from '../board'
 
 type Change = { path: string; method: 'POST' | 'PATCH' | 'DELETE'; body?: unknown }
 type Save = (change: Change) => Promise<boolean> // true = saved; never throws (the page shows the error)
@@ -36,9 +36,10 @@ export default function BoardPage() {
 
   // One mutation for every create/rename/delete on this page: send it, then reload the board (and the list, for renames).
   const change = useMutation({
+    mutationKey: key,
     mutationFn: ({ path, method, body }: Change) => api(path, { method, body }),
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: key })
+      reloadBoard(queryClient, key, 1)
       queryClient.invalidateQueries({ queryKey: ['boards'] })
     },
   })
@@ -142,7 +143,7 @@ function useBoardDrag(key: unknown[], commitCard: (m: CardMove) => void, commitC
   // Put the board from drag start back, then reload: a save that finished mid-drag may have changed what the server has.
   const restore = (board: Board) => {
     queryClient.setQueryData(key, board)
-    queryClient.invalidateQueries({ queryKey: key })
+    reloadBoard(queryClient, key)
   }
 
   // A column only lands between columns, a card only in card lists: each ignores the other's drop targets.
