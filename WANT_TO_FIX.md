@@ -11,7 +11,6 @@ Issues noticed along the way, parked so they don't grow the current feature's sc
 
 | Idea | Why |
 |---|---|
-| Tell visitors the server is waking up when a request takes over ~5 s ("This can take up to a minute") | Render's free tier sleeps, so the first visitor only sees "Please wait…" |
 | 16px text in inputs on phones | iPhones zoom the page in when you tap an input with smaller text (the card editor uses 14px) |
 | Browser tests for dragging (e.g. Playwright, a new dependency) | Issue 12 was only visible in a real browser; unit tests can't catch it |
 | Build the Docker image in CI | A broken Dockerfile currently only shows up when Render deploys |
@@ -32,3 +31,4 @@ Issues noticed along the way, parked so they don't grow the current feature's sc
 | 10 | Phone drag didn't work reliably | `TouchSensor`: hold 200 ms, then drag; swiping still scrolls and a tap still opens the editor. Edge scrolling slowed to about one column a second | Step 8 |
 | 11 | One odd live drop landed back in To do | Explained, no change: it happens only when the mouse jumps once and releases at once, as automation does. 9 of 9 drags with two or more mouse moves landed and saved correctly on live | Step 8 |
 | 12 | A card or column dragged for over a second jumped back until the save finished (mouse too) | The board reloaded at the drop, before the move was saved. It no longer reloads by itself while anything is saving | Step 8 |
+| 13 | First visitor only saw "Please wait…" while Render's free server woke up | `WakingUp` shows a message on any page once a request takes over 5 s | After step 9 |

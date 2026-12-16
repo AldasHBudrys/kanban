@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { ApiError } from './api'
 import { getToken, subscribe } from './auth'
+import WakingUp from './components/WakingUp'
 import './index.css'
 
 const queryClient = new QueryClient({
@@ -19,6 +20,7 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <App />
+        <WakingUp />
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
