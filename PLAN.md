@@ -97,6 +97,6 @@ PATCH  /cards/{card}/move       { column_id, before_id }   (before_id = card to 
 - [x] 6 Card drag-and-drop — PATCH /cards/{id}/move with one `before_id` hint (server computes the gap position, rebalances in a locked transaction), dnd-kit mouse + keyboard (Space/arrows/Space, Esc), optimistic with rollback + error banner, screen-reader announcements
 - [x] 7 Column drag-and-drop — PATCH /columns/{id}/move { before_id }, shared Position::place for cards + columns, drag by a ⋮⋮ grip (mouse + keyboard Left/Right), optimistic with rollback
 - [x] 8 Polish — phone dragging (hold, then drag), loading skeletons, empty-board hint, error message fixed on screen, keyboard drag re-checked; not yet tried on a real phone
-- [ ] 9 README + final deploy — est. 1 h
+- [x] 9 README + final deploy — live link, demo, screenshot, "why gap-based ordering"; live site checked after the last deploy
 
-Remaining (as of 2026-12-10): ~12–16 h of work + 15–30 min hand-testing per step ≈ 4–5 days at 1–2 steps per sitting.
+All planned steps are done. Ideas for later are under "Nice to have" in WANT_TO_FIX.md.
